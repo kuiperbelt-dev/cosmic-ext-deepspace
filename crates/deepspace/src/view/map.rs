@@ -7,9 +7,14 @@ pub(crate) fn browse(app: &App) -> Element<'_, Message> {
         let sp = theme::spacing();
         let main: Element<'_, Message> = match app.page {
             Page::Map => {
+                let beside = if size.width >= SIDE_BY_SIDE {
+                    PANEL_W
+                } else {
+                    0.0
+                };
                 let top = row::with_capacity(2)
                     .align_y(Alignment::Center)
-                    .push(container(crumbs(app)).width(Length::Fill))
+                    .push(container(crumbs(app, size.width - beside - BESIDE_CRUMBS)).width(Length::Fill))
                     .push(chart_switch(app));
                 if size.width >= SIDE_BY_SIDE {
                     let chart = column::with_capacity(2).push(top).push(chart(app));
@@ -119,12 +124,45 @@ pub(crate) fn sidebar(app: &App, over: bool) -> Element<'_, Message> {
     sidebar::panel(pages, foot, Length::Fixed(shape::SIDEBAR_W), over)
 }
 
-pub(crate) fn crumbs(app: &App) -> Element<'_, Message> {
+/// About what the chart switch, the up button and the margins take.
+const BESIDE_CRUMBS: f32 = 130.0;
+
+/// What a path of these names shows in `room` pixels: how many leading
+/// folders are left out, and the names of the rest. The open folder, the
+/// last one, stays whole; earlier names are shortened first, then dropped.
+fn path_line(names: &[&str], room: f32) -> (usize, Vec<String>) {
+    // A character, and what a part takes besides: padding and the arrow.
+    const CHAR: f32 = 7.0;
+    const PART: f32 = 44.0;
+    let Some((open, above)) = names.split_last() else {
+        return (0, Vec::new());
+    };
+    let width = |name: &str| name.chars().count() as f32 * CHAR + PART;
+    let total = |skip: usize, max: usize| {
+        let earlier = above.iter().skip(skip);
+        let earlier: f32 = earlier.map(|n| width(&shortened(n, max))).sum();
+        let left_out = if skip > 0 { PART } else { 0.0 };
+        earlier + left_out + width(open)
+    };
+    let mut max = 24;
+    while max > 8 && total(0, max) > room {
+        max -= 2;
+    }
+    let mut skip = 0;
+    while skip < above.len() && total(skip, max) > room {
+        skip += 1;
+    }
+    let fits = (((room - PART * 2.0) / CHAR) as usize).max(8);
+    let mut shown: Vec<String> = above[skip..].iter().map(|n| shortened(n, max)).collect();
+    shown.push(shortened(open, fits));
+    (skip, shown)
+}
+
+pub(crate) fn crumbs(app: &App, room: f32) -> Element<'_, Message> {
     let sp = theme::spacing();
     let all = &app.browse.crumbs;
-    // The last few folders matter most; the root stays reachable.
-    const SHOWN: usize = 4;
-    let skip = all.len().saturating_sub(SHOWN);
+    let names: Vec<&str> = all.iter().map(|(_, name)| name.as_str()).collect();
+    let (skip, shown) = path_line(&names, room);
     let above = app.parent_to_scan();
     let up = button::icon(icon::from_name("go-up-symbolic")).on_press_maybe(if above.is_some() {
         Some(Message::ScanParent)
@@ -136,20 +174,20 @@ pub(crate) fn crumbs(app: &App) -> Element<'_, Message> {
     } else {
         "Up one folder (Backspace)"
     };
-    let mut r = row::with_capacity(2 * SHOWN + 3)
+    let mut r = row::with_capacity(2 * shown.len() + 3)
         .align_y(Alignment::Center)
         .push(tip(up, hint))
         .push(widget::space::horizontal().width(sp.space_xxs));
+    // The root stays reachable.
     if skip > 0 {
         r = r.push(button::text("…").on_press(Message::Open(ROOT)));
     }
-    for (i, (id, name)) in all.iter().enumerate().skip(skip) {
-        if i > 0 {
+    for (i, ((id, _), name)) in all.iter().skip(skip).zip(shown).enumerate() {
+        if i + skip > 0 {
             r = r.push(icon::from_name("go-next-symbolic").size(12));
         }
-        let name = shortened(name, 24);
         let b = button::text(name);
-        r = r.push(if i + 1 < all.len() {
+        r = r.push(if i + skip + 1 < all.len() {
             b.on_press(Message::Open(*id))
         } else {
             b
@@ -602,4 +640,28 @@ pub(crate) fn list_row<'a>(app: &'a App, r: &'a Row) -> Element<'a, Message> {
         .on_enter(Message::Hover(Some(r.id)))
         .on_exit(Message::Hover(None));
     with_menu(app, r.id, r.other_disk, area)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::path_line;
+
+    #[test]
+    fn the_open_folder_stays_whole_while_earlier_ones_give_way() {
+        let names = [
+            "alex",
+            "Documents",
+            "Quarterly planning material",
+            "Scanned receipts and notes",
+        ];
+        let (skip, shown) = path_line(&names, 2000.0);
+        assert_eq!((skip, shown.len()), (0, 4));
+        assert_eq!(shown[3], names[3]);
+        let (skip, shown) = path_line(&names, 560.0);
+        assert_eq!(skip, 0);
+        assert_eq!(shown[3], names[3]);
+        assert!(shown[2].ends_with('…'), "{shown:?}");
+        let (skip, shown) = path_line(&names, 300.0);
+        assert_eq!((skip, shown), (3, vec![names[3].to_string()]));
+    }
 }
