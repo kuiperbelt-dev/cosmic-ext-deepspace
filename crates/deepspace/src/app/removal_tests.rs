@@ -2,6 +2,7 @@
 
 use super::kept::tests::{app, pick, scan};
 use super::{after, App, Message};
+use crate::keys::Shortcut;
 use crate::review::Stage;
 use cosmic::Application;
 use scanner::{Removal, SizeMode, ROOT};
@@ -151,4 +152,22 @@ fn a_trash_with_a_link_for_its_files_is_left_whole() {
         Some("Trash: its files folder is a link, so nothing was deleted.")
     );
     assert!(trash.join("info/a.trashinfo").exists());
+}
+
+#[test]
+fn the_keys_select_nothing_in_the_trash_group() {
+    let (dir, mut app) = app();
+    trash(dir.path(), &["a", "b"]);
+    scan(&mut app, Message::Scan(dir.path().into()));
+    let dirs = scanner::CleanupDirs::from_env(&app.home);
+    let lists = {
+        let tree = app.walk.as_ref().unwrap().tree();
+        crate::lists::build(&tree, app.browse.mode, &dirs, 0, &app.filters)
+    };
+    assert_eq!(lists.cleanup[0].kind, scanner::CleanupKind::Trash);
+    app.lists = Some(lists);
+    app.page = crate::app::Page::Cleanup;
+    let _ = app.update(Message::Key(Shortcut::Next));
+    let _ = app.update(Message::Key(Shortcut::Mark));
+    assert!(app.browse.selected.is_none() && app.marks.is_empty());
 }

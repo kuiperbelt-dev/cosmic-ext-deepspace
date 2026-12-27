@@ -264,7 +264,10 @@ pub(crate) fn listed(app: &App) -> Vec<scanner::NodeId> {
         Page::Search => Some(ids(&app.found)),
         Page::Cleanup => lists.and_then(|l| {
             let (.., current) = cleanup_entries(app, l);
-            l.cleanup.get(current).map(|g| ids(&g.rows))
+            let group = l.cleanup.get(current)?;
+            // The Trash group shows what is in the Trash, with no row for
+            // the Trash itself for the keys to select.
+            (group.kind != scanner::CleanupKind::Trash).then(|| ids(&group.rows))
         }),
         Page::Duplicates => {
             let shown = app.dupes.live.iter().take(crate::dupes::SHOWN_GROUPS);

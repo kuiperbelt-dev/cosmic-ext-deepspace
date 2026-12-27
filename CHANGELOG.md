@@ -17,6 +17,7 @@
 - When only part of a folder is deleted, the dialog says how many files are gone, and the sizes follow.
 - Empty Trash asks about what is in the Trash now, and deletes only that.
 - "Trash emptied" is only said when it is; otherwise the dialog says what was left and why.
+- On the Trash list the keys no longer select the whole Trash.
 - "Freed" counts only space that became free: nothing for a file that has another name (hard link).
 - What is moved to the Trash stays in the total and shows under Cleanup at once. The message says to empty the Trash to free the space.
 - A folder you can't open says so and has a lock in the list; the note about it leads there.
