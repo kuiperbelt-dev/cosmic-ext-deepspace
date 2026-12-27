@@ -1237,7 +1237,12 @@ impl App {
             }
             Message::Mark(id) => self.mark(id),
             Message::Unmark(id) => self.unmark(id),
-            Message::ClearMarks => self.marks.clear(),
+            Message::ClearMarks => {
+                self.marks.clear();
+                // Picks that wait for the scan to end go too.
+                self.marks_to_keep.clear();
+                self.carried.clear();
+            }
             Message::Review => {
                 let ids = self.marks.ids().to_vec();
                 self.open_review(&ids);

@@ -171,3 +171,15 @@ fn the_keys_select_nothing_in_the_trash_group() {
     let _ = app.update(Message::Key(Shortcut::Mark));
     assert!(app.browse.selected.is_none() && app.marks.is_empty());
 }
+
+#[test]
+fn clear_during_a_new_scan_clears_what_waits_for_it_too() {
+    let (dir, mut app) = app();
+    fs::write(dir.path().join("f"), "x").unwrap();
+    scan(&mut app, Message::Scan(dir.path().into()));
+    pick(&mut app, &dir.path().join("f"));
+    let _ = app.update(Message::Rescan);
+    let _ = app.update(Message::ClearMarks);
+    scan(&mut app, Message::Tick);
+    assert!(app.marks.is_empty());
+}
