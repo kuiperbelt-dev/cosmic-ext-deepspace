@@ -21,6 +21,7 @@ const NO_PARENT: u32 = u32::MAX;
 
 const UNREADABLE: u8 = 1;
 const REMOVED: u8 = 2;
+const OTHER_DISK: u8 = 4;
 
 struct Slot {
     allocated: u64,
@@ -145,6 +146,15 @@ impl Tree {
         }
         self.nodes[dir as usize].flags |= UNREADABLE;
         self.errors.push((dir, message));
+    }
+
+    /// Marks a folder another disk is mounted on: listed, never read.
+    pub fn set_other_disk(&mut self, id: NodeId) {
+        self.nodes[id as usize].flags |= OTHER_DISK;
+    }
+
+    pub fn is_other_disk(&self, id: NodeId) -> bool {
+        self.nodes[id as usize].flags & OTHER_DISK != 0
     }
 
     /// Takes an item out of the tree and out of its ancestors' totals.

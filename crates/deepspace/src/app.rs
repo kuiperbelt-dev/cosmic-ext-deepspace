@@ -668,9 +668,19 @@ impl App {
         Some(self.walk.as_ref()?.tree().kind(id))
     }
 
+    /// Where another disk is mounted, when `id` is such a folder.
+    fn other_disk(&self, id: NodeId) -> Option<PathBuf> {
+        let tree = self.walk.as_ref()?.tree();
+        tree.is_other_disk(id).then(|| tree.path(id))
+    }
+
     fn mark(&mut self, id: NodeId) {
         let Some(walk) = &self.walk else { return };
         let tree = walk.tree();
+        // Nothing of another disk is in this scan.
+        if tree.is_other_disk(id) {
+            return;
+        }
         if self.dupes.blocked(&tree, &self.marks, id) {
             self.note = Some("One copy of each duplicate stays. Untick another copy first.".into());
             return;
@@ -1008,6 +1018,10 @@ impl App {
                 if let Some(parent) = self.parent_to_scan() {
                     return self.scan(&parent);
                 }
+            }
+            Message::Press(id) if self.other_disk(id).is_some() => {
+                let path = self.other_disk(id).unwrap_or_default();
+                return self.scan(&path);
             }
             Message::Press(id) => match self.kind(id) {
                 Some(k) if sunburst::opens(k) && self.page == Page::Map => self.open(id),

@@ -258,11 +258,13 @@ impl Shared {
     fn work(&self) {
         let mut listing = Listing::default();
         let mut subdirs: Vec<(PathBuf, u32)> = Vec::new();
+        let mut disks: Vec<u32> = Vec::new();
         while let Some((dir, id)) = self.next() {
             listing.clear();
             subdirs.clear();
-            let error = self.read_dir(&dir, &mut listing, &mut subdirs);
-            self.store(id, &listing, &mut subdirs, error);
+            disks.clear();
+            let error = self.read_dir(&dir, &mut listing, &mut subdirs, &mut disks);
+            self.store(id, &listing, &mut subdirs, &disks, error);
         }
     }
 
@@ -284,12 +286,14 @@ impl Shared {
     }
 
     /// Reads one directory. `subdirs` gets each folder to descend into, with
-    /// its position in the listing. Returns the first error, if any.
+    /// its position in the listing, and `disks` the positions of the folders
+    /// other disks are mounted on. Returns the first error, if any.
     fn read_dir(
         &self,
         dir: &Path,
         listing: &mut Listing,
         subdirs: &mut Vec<(PathBuf, u32)>,
+        disks: &mut Vec<u32>,
     ) -> Option<String> {
         let reader = match std::fs::read_dir(dir) {
             Ok(r) => r,
@@ -312,10 +316,17 @@ impl Shared {
                 }
             };
             let is_dir = md.is_dir();
+            let mut entry = entry_of(&md);
             if is_dir && has_mounts && !self.may_enter(&item.path()) {
+                if self.is_disk(&item.path()) {
+                    // Nothing on it takes space here.
+                    (entry.allocated, entry.apparent) = (0, 0);
+                    if listing.push(&item.file_name(), entry) {
+                        disks.push(listing.entries.len() as u32 - 1);
+                    }
+                }
                 continue;
             }
-            let mut entry = entry_of(&md);
             if !is_dir && md.nlink() > 1 && !lock(&self.links).insert((md.dev(), md.ino())) {
                 entry.allocated = 0;
                 entry.apparent = 0;
@@ -332,11 +343,17 @@ impl Shared {
             || (self.options.cross_mounts && !self.mounts.fstype_at(dir).is_some_and(is_pseudo_fs))
     }
 
+    /// A mounted disk or share, not a kernel filesystem.
+    fn is_disk(&self, dir: &Path) -> bool {
+        self.mounts.is_mountpoint(dir) && !self.mounts.fstype_at(dir).is_some_and(is_pseudo_fs)
+    }
+
     fn store(
         &self,
         id: NodeId,
         listing: &Listing,
         subdirs: &mut Vec<(PathBuf, u32)>,
+        disks: &[u32],
         error: Option<String>,
     ) {
         let first = {
@@ -351,6 +368,9 @@ impl Shared {
                 let first = tree.add_listing(id, listing);
                 if first.is_none() {
                     tree.add_error(id, "too many files to hold in one scan".into());
+                }
+                if let Some(first) = first {
+                    disks.iter().for_each(|&i| tree.set_other_disk(first + i));
                 }
                 first
             }

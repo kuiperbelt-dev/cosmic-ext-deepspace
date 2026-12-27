@@ -16,6 +16,7 @@
 - "Freed" counts only space that became free: nothing for a file that has another name (hard link).
 - What is moved to the Trash stays in the total and shows under Cleanup at once. The message says to empty the Trash to free the space.
 - A folder you can't open says so and has a lock in the list; the note about it leads there.
+- Folders where other disks or shares are mounted are listed as "Other disk"; pressing one scans it.
 
 ## 0.1.3 (2026-12-25)
 

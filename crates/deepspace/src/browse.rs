@@ -21,6 +21,8 @@ pub struct Row {
     pub entries: u64,
     pub color: Rgb,
     pub unreadable: bool,
+    /// Another disk is mounted here; its files are not part of this scan.
+    pub other_disk: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -33,6 +35,7 @@ pub struct Details {
     pub entries: u64,
     pub mtime: u64,
     pub unreadable: bool,
+    pub other_disk: bool,
 }
 
 /// Everything about the folder in view.
@@ -87,6 +90,7 @@ pub fn details(tree: &Tree, id: NodeId, mode: Mode) -> Details {
         entries: tree.entries(id),
         mtime: tree.mtime(id),
         unreadable: tree.is_unreadable(id),
+        other_disk: tree.is_other_disk(id),
     }
 }
 
@@ -130,8 +134,17 @@ impl Browse {
         let largest = tree.largest_children(center, mode, 0, MAX_ROWS);
         self.rest_count = largest.rest_count;
         self.rest_size = largest.rest_size;
-        self.rows = largest
-            .ids
+        let mut ids = largest.ids;
+        // Empty as far as this scan goes, so it would sort into the rest.
+        if self.rest_count > 0 {
+            let left_out: Vec<NodeId> = tree
+                .children(center)
+                .filter(|&c| tree.is_other_disk(c) && !ids.contains(&c))
+                .collect();
+            self.rest_count -= left_out.len();
+            ids.extend(left_out);
+        }
+        self.rows = ids
             .into_iter()
             .map(|id| {
                 let size = tree.size(id, mode);
@@ -144,6 +157,7 @@ impl Browse {
                     entries: tree.entries(id),
                     color: colors.get(&id).copied().unwrap_or(color::SMALLER_ITEMS),
                     unreadable: tree.is_unreadable(id),
+                    other_disk: tree.is_other_disk(id),
                 }
             })
             .collect();
@@ -351,6 +365,23 @@ mod tests {
             .map(|r| (r.name.as_str(), r.size, r.share))
             .collect();
         assert_eq!(rows, [("b", 60, 0.6), ("a", 40, 0.4)]);
+    }
+
+    #[test]
+    fn a_folder_with_another_disk_is_listed_even_past_the_longest_list() {
+        let mut t = Tree::new("/r".into(), entry(NodeKind::Dir, 0));
+        let names: Vec<String> = (0..MAX_ROWS).map(|i| format!("f{i}")).collect();
+        let mut items: Vec<(&str, NodeKind, u64)> = names
+            .iter()
+            .map(|n| (n.as_str(), NodeKind::File, 5))
+            .collect();
+        items.push(("Stick", NodeKind::Dir, 0));
+        add(&mut t, ROOT, &items);
+        t.set_other_disk(MAX_ROWS as NodeId + 1);
+        let b = browse(&t);
+        let last = b.rows.last().unwrap();
+        assert_eq!((last.name.as_str(), last.other_disk), ("Stick", true));
+        assert_eq!((b.rows.len(), b.rest_count), (MAX_ROWS + 1, 0));
     }
 
     #[test]

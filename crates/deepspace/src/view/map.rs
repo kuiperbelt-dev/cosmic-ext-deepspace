@@ -413,6 +413,10 @@ pub(crate) fn status(app: &App) -> Element<'_, Message> {
 
 pub(crate) fn details<'a>(app: &'a App, d: &'a Details) -> Element<'a, Message> {
     let sp = theme::spacing();
+    let size = match d.other_disk {
+        true => "Other disk".into(),
+        false => format_size(d.size),
+    };
     let mut facts = match d.kind {
         NodeKind::Dir => items(d.entries),
         NodeKind::File => "File".into(),
@@ -447,12 +451,12 @@ pub(crate) fn details<'a>(app: &'a App, d: &'a Details) -> Element<'a, Message> 
                 .push(
                     column::with_capacity(2)
                         .push(one_line(text::heading(d.name.as_str())))
-                        .push(text::title3(format_size(d.size)))
+                        .push(text::title3(size))
                         .width(Length::Fill),
                 ),
         )
         .push(one_line(text::caption(d.path.to_string_lossy())))
-        .push(text::caption(facts));
+        .push_maybe((!d.other_disk).then(|| text::caption(facts)));
     if d.unreadable {
         col = col.push(text::caption(
             "Some of this folder can't be read, so it may be larger",
@@ -471,7 +475,10 @@ pub(crate) fn compact_details<'a>(app: &'a App, d: &'a Details) -> Element<'a, M
         .spacing(sp.space_s)
         .align_y(Alignment::Center)
         .push(one_line(text::heading(d.name.as_str())).width(Length::Fill))
-        .push(text::title4(format_size(d.size)));
+        .push(text::title4(match d.other_disk {
+            true => "Other disk".into(),
+            false => format_size(d.size),
+        }));
     column::with_capacity(2)
         .spacing(sp.space_xxxs)
         .push(head)
@@ -516,7 +523,7 @@ fn actions<'a>(app: &'a App, d: &'a Details) -> Element<'a, Message> {
             "Copy the path",
             Message::CopyPath(d.path.clone()),
         ));
-    if d.id != ROOT {
+    if d.id != ROOT && !d.other_disk {
         actions = actions.push(mark_button(app, d.id));
     }
     actions.into()
@@ -536,17 +543,31 @@ pub(crate) fn mark_button(app: &App, id: scanner::NodeId) -> Element<'_, Message
     }
 }
 
+/// Text for what is not part of this scan.
+fn dimmed(theme: &cosmic::Theme) -> cosmic::iced::widget::text::Style {
+    cosmic::iced::widget::text::Style {
+        color: Some(theme.cosmic().palette.neutral_6.into()),
+        ..Default::default()
+    }
+}
+
 pub(crate) fn list_row<'a>(app: &'a App, r: &'a Row) -> Element<'a, Message> {
     let sp = theme::spacing();
     let selected = app.browse.selected.as_ref().is_some_and(|d| d.id == r.id);
     let hovered = app.hovered == Some(r.id);
     let marked = app.marks.has(r.id);
     let name = one_line(text::body(r.name.as_str())).width(Length::Fill);
-    let size = text::body(format_size(r.size));
+    let size = match r.other_disk {
+        true => text::body("Other disk").class(theme::Text::Custom(dimmed)),
+        false => text::body(format_size(r.size)),
+    };
     let mut line = row::with_capacity(5)
         .spacing(sp.space_xs)
         .align_y(Alignment::Center)
-        .push(swatch(r.color, r.kind == NodeKind::Dir))
+        .push(match r.other_disk {
+            true => Element::from(icon::from_name("drive-harddisk-symbolic").size(10)),
+            false => swatch(r.color, r.kind == NodeKind::Dir),
+        })
         .push(name);
     if r.unreadable {
         line = line.push(icon::from_name("changes-prevent-symbolic").size(14));
@@ -560,11 +581,10 @@ pub(crate) fn list_row<'a>(app: &'a App, r: &'a Row) -> Element<'a, Message> {
     } else {
         widget::space::horizontal().width(12).into()
     });
-    let share = share_bar(r.share, r.color);
     let body = column::with_capacity(2)
         .spacing(sp.space_xxxs)
         .push(line)
-        .push(share);
+        .push_maybe((!r.other_disk).then(|| share_bar(r.share, r.color)));
     let cell = button::custom(body)
         .padding([sp.space_xxs, sp.space_xs])
         .width(Length::Fill)
