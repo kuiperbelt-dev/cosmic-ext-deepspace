@@ -573,6 +573,14 @@ impl App {
         )
     }
 
+    /// The search results anew, after the tree changed under them.
+    fn search_again(&mut self) -> Task<Message> {
+        match self.query.trim().is_empty() {
+            true => Task::none(),
+            false => self.run_search(),
+        }
+    }
+
     /// Searches the tree for the query on a worker thread.
     fn run_search(&mut self) -> Task<Message> {
         let (Some(walk), generation) = (self.walk.clone(), self.search_gen) else {
@@ -810,7 +818,7 @@ impl App {
     fn catch_up(&mut self) -> Task<Message> {
         if self.apply_removals() && self.lists_stale {
             self.lists_stale = false;
-            return self.build_lists();
+            return Task::batch([self.build_lists(), self.search_again()]);
         }
         Task::none()
     }
