@@ -53,6 +53,8 @@ pub enum Message {
     Open(NodeId),
     /// Up one folder inside the scan.
     Up,
+    /// Show a folder that could not be read, selected in the one around it.
+    ShowUnread,
     /// Scan the folder above the scan's own top folder.
     ScanParent,
     /// A segment or row was pressed: folders open, files are selected.
@@ -984,6 +986,22 @@ impl App {
             Message::Up => {
                 if let [.., (parent, _), _] = self.browse.crumbs[..] {
                     self.open(parent);
+                }
+            }
+            Message::ShowUnread => {
+                let Some(walk) = self.walk.clone() else {
+                    return Task::none();
+                };
+                let found = {
+                    let tree = walk.tree();
+                    let first = tree.errors().iter().map(|e| e.0).find(|&id| tree.is_live(id));
+                    first.map(|id| (id, tree.parent(id)))
+                };
+                if let Some((id, parent)) = found {
+                    self.open(parent.unwrap_or(ROOT));
+                    if parent.is_some() {
+                        self.select(id);
+                    }
                 }
             }
             Message::ScanParent => {

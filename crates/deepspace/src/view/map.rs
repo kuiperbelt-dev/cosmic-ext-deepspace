@@ -161,7 +161,10 @@ pub(crate) fn crumbs(app: &App) -> Element<'_, Message> {
 pub(crate) fn chart(app: &App) -> Element<'_, Message> {
     let empty = app.browse.segments.is_empty() && app.zoom_now() == Zoom::NONE;
     if empty && !app.scanning() {
-        return nothing("folder-symbolic", "This folder is empty");
+        return match app.browse.folder.as_ref().is_some_and(|f| f.unreadable) {
+            true => nothing("changes-prevent-symbolic", "You can't open this folder"),
+            false => nothing("folder-symbolic", "This folder is empty"),
+        };
     }
     match app.chart_kind {
         ChartKind::Sunburst => canvas(Sunburst {
@@ -256,7 +259,13 @@ pub(crate) fn unseen(app: &App) -> Option<Element<'_, Message>> {
         .spacing(sp.space_xs)
         .align_y(Alignment::Center)
         .push(icon::from_name("dialog-information-symbolic").size(16))
-        .push(text::caption(says).width(Length::Fill));
+        .push(match (hidden, unread) {
+            // The first folder that could not be read is one press away.
+            (None, 1..) => Element::from(
+                container(button::link(says).on_press(Message::ShowUnread)).width(Length::Fill),
+            ),
+            _ => text::caption(says).width(Length::Fill).into(),
+        });
     if !app.as_admin {
         line = line.push(if app.admin_scan {
             button::standard("Scanning…")
@@ -540,7 +549,7 @@ pub(crate) fn list_row<'a>(app: &'a App, r: &'a Row) -> Element<'a, Message> {
         .push(swatch(r.color, r.kind == NodeKind::Dir))
         .push(name);
     if r.unreadable {
-        line = line.push(icon::from_name("dialog-warning-symbolic").size(14));
+        line = line.push(icon::from_name("changes-prevent-symbolic").size(14));
     }
     if marked {
         line = line.push(icon::from_name("edit-delete-symbolic").size(14));
