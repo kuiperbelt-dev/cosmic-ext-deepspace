@@ -161,6 +161,8 @@ pub struct LiveGroup {
     pub group: usize,
     /// Indexes into the group's copies.
     pub copies: Vec<usize>,
+    /// The space deleting all copies but one would free.
+    pub free: u64,
     /// What each listed copy looks like; empty past `SHOWN_GROUPS`.
     pub views: Vec<CopyView>,
 }
@@ -401,18 +403,21 @@ impl State {
                     let copies: Vec<usize> = (0..g.copies.len())
                         .filter(|&c| tree.in_place(g.copies[c].id))
                         .collect();
-                    (copies.len() > 1).then_some(LiveGroup {
+                    let named_once = copies
+                        .iter()
+                        .filter(|&&c| !tree.is_shared(g.copies[c].id))
+                        .count();
+                    (copies.len() > 1).then(|| LiveGroup {
+                        // A copy with another name frees nothing, and can be
+                        // the one that stays.
+                        free: g.size * named_once.min(copies.len() - 1) as u64,
                         group: i,
                         copies,
                         views: Vec::new(),
                     })
                 })
                 .collect();
-            self.wasted = self
-                .live
-                .iter()
-                .map(|l| self.groups[l.group].size * (l.copies.len() as u64 - 1))
-                .sum();
+            self.wasted = self.live.iter().map(|l| l.free).sum();
             self.live_copies = self.live.iter().map(|l| l.copies.len() as u64).sum();
             self.stale = false;
         }
@@ -681,6 +686,43 @@ mod tests {
         assert_eq!((s.wasted, s.live_copies, s.live.len()), (20, 2, 1));
         // The survivor of the first group may be marked: nothing duplicates it.
         assert!(!s.blocked(&t, &marks, 5));
+    }
+
+    #[test]
+    fn a_copy_with_another_name_frees_nothing() {
+        let (mut t, mut s) = setup();
+        let mut l = Listing::default();
+        let file = Entry {
+            allocated: 10,
+            apparent: 10,
+            mtime: 5,
+            kind: NodeKind::File,
+            name_len: 0,
+        };
+        l.push(OsStr::new("g1"), file);
+        l.share_last(1, 7);
+        l.push(OsStr::new("g2"), file);
+        let first = t.add_listing(ROOT, &l);
+        // The root was listed already, so add the group by hand.
+        let first = first.unwrap();
+        let row = |id| lists::row(&t, id, SizeMode::Apparent, "");
+        s.groups = vec![Group {
+            size: 10,
+            copies: vec![row(first), row(first + 1)],
+            tie: false,
+        }];
+        s.tree_changed();
+        s.refresh(&t, &Marks::default());
+        assert_eq!(s.wasted, 10);
+        let mut l = Listing::default();
+        l.push(OsStr::new("g3"), file);
+        l.share_last(1, 8);
+        let third = t.add_listing(1, &l).unwrap();
+        let row = |id| lists::row(&t, id, SizeMode::Apparent, "");
+        s.groups[0].copies = vec![row(first), row(third)];
+        s.tree_changed();
+        s.refresh(&t, &Marks::default());
+        assert_eq!(s.wasted, 0);
     }
 
     #[test]

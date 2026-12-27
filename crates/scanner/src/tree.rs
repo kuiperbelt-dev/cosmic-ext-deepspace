@@ -52,6 +52,9 @@ pub struct Entry {
 pub struct Listing {
     pub entries: Vec<Entry>,
     pub names: Vec<u8>,
+    /// Entries that are one of several names of a file: the entry's place,
+    /// and the file's device and inode.
+    shared: Vec<(u32, (u64, u64))>,
 }
 
 impl Listing {
@@ -67,7 +70,15 @@ impl Listing {
         true
     }
 
+    /// Records that the entry pushed last has other names on disk.
+    pub fn share_last(&mut self, dev: u64, ino: u64) {
+        if let Some(last) = self.entries.len().checked_sub(1) {
+            self.shared.push((last as u32, (dev, ino)));
+        }
+    }
+
     pub fn clear(&mut self) {
+        self.shared.clear();
         self.entries.clear();
         self.names.clear();
     }
@@ -92,6 +103,11 @@ pub struct Tree {
     arrived: HashMap<NodeId, Vec<NodeId>>,
     /// Where each moved item was read: its directory, and its name's place.
     origins: HashMap<NodeId, (NodeId, u32, u8)>,
+    /// Each item with other names on disk, and the number of its file.
+    shared: HashMap<NodeId, u32>,
+    /// The names in the tree of each such file.
+    files: Vec<Vec<NodeId>>,
+    inodes: HashMap<(u64, u64), u32>,
 }
 
 impl Tree {
@@ -103,6 +119,9 @@ impl Tree {
             errors: Vec::new(),
             arrived: HashMap::new(),
             origins: HashMap::new(),
+            shared: HashMap::new(),
+            files: Vec::new(),
+            inodes: HashMap::new(),
         }
     }
 
@@ -124,6 +143,13 @@ impl Tree {
             self.nodes.push(Slot::new(e, name_off, dir));
             name_off += u32::from(e.name_len);
         }
+        for &(at, inode) in &listing.shared {
+            let file = *self.inodes.entry(inode).or_insert_with(|| {
+                self.files.push(Vec::new());
+                self.files.len() as u32 - 1
+            });
+            self.share(first + at, file);
+        }
         let slot = &mut self.nodes[dir as usize];
         slot.first_child = first;
         slot.child_count = count;
@@ -134,6 +160,10 @@ impl Tree {
             n.apparent += apparent;
             n.entries += count;
             cur = n.parent;
+        }
+        for &(_, inode) in &listing.shared {
+            let file = self.inodes[&inode];
+            self.settle(file);
         }
         Some(first)
     }
@@ -157,12 +187,96 @@ impl Tree {
         self.nodes[id as usize].flags & OTHER_DISK != 0
     }
 
+    fn share(&mut self, id: NodeId, file: u32) {
+        self.shared.insert(id, file);
+        self.files[file as usize].push(id);
+    }
+
+    /// Whether the item's file has other names, in the tree or outside it.
+    pub fn is_shared(&self, id: NodeId) -> bool {
+        self.shared.contains_key(&id)
+    }
+
+    /// Whether the item's file is counted at another of its names.
+    pub fn counted_elsewhere(&self, id: NodeId) -> bool {
+        let n = &self.nodes[id as usize];
+        self.is_shared(id) && n.allocated == 0 && n.apparent == 0
+    }
+
+    /// The item's own size: a name counted elsewhere has its file's size too.
+    pub fn file_size(&self, id: NodeId, mode: SizeMode) -> u64 {
+        let held = || {
+            let names = &self.files[*self.shared.get(&id)? as usize];
+            names.iter().copied().find(|&o| !self.counted_elsewhere(o))
+        };
+        let at = match self.counted_elsewhere(id) {
+            true => held().unwrap_or(id),
+            false => id,
+        };
+        self.size(at, mode)
+    }
+
+    /// Before `gone` leaves the tree: a file counted inside it that has a name
+    /// elsewhere in the tree is counted there from now on.
+    fn hand_over(&mut self, gone: NodeId) {
+        let leaving = |t: &Tree, id| t.ancestors(id).any(|a| a == gone);
+        let moves: Vec<(NodeId, NodeId)> = self
+            .shared
+            .iter()
+            .filter(|&(&id, _)| !self.counted_elsewhere(id) && leaving(self, id))
+            .filter_map(|(&id, &file)| {
+                let stays = |&o: &NodeId| self.is_live(o) && !leaving(self, o);
+                let next = self.files[file as usize].iter().copied().find(stays)?;
+                Some((id, next))
+            })
+            .collect();
+        for (from, to) in moves {
+            self.recount(from, to);
+        }
+    }
+
+    /// Counts at `to`, and the folders above it, what was counted at `from`.
+    fn recount(&mut self, from: NodeId, to: NodeId) {
+        let n = &self.nodes[from as usize];
+        let (allocated, apparent) = (n.allocated, n.apparent);
+        let mut cur = from;
+        while cur != NO_PARENT {
+            let n = &mut self.nodes[cur as usize];
+            n.allocated -= allocated;
+            n.apparent -= apparent;
+            cur = n.parent;
+        }
+        let mut cur = to;
+        while cur != NO_PARENT {
+            let n = &mut self.nodes[cur as usize];
+            n.allocated += allocated;
+            n.apparent += apparent;
+            cur = n.parent;
+        }
+    }
+
+    /// Counts a file at the first of its names by path, so that two scans of
+    /// the same files give every folder the same size.
+    fn settle(&mut self, file: u32) {
+        let names = &self.files[file as usize];
+        let holder = names
+            .iter()
+            .copied()
+            .find(|&id| !self.counted_elsewhere(id));
+        let first = names.iter().copied().min_by_key(|&id| self.path(id));
+        match (holder, first) {
+            (Some(holder), Some(first)) if holder != first => self.recount(holder, first),
+            _ => {}
+        }
+    }
+
     /// Takes an item out of the tree and out of its ancestors' totals.
     /// Its contents go with it. The root stays.
     pub fn remove(&mut self, id: NodeId) {
         if id == ROOT || !self.is_live(id) {
             return;
         }
+        self.hand_over(id);
         self.nodes[id as usize].flags |= REMOVED;
         self.subtract(id);
     }
@@ -448,7 +562,7 @@ impl Slot {
 }
 
 /// Start of a tree written by [`Tree::write_to`].
-const STREAM_MAGIC: &[u8; 8] = b"DSPTREE1";
+const STREAM_MAGIC: &[u8; 8] = b"DSPTREE2";
 /// Bytes one node takes in the stream.
 const STREAM_NODE: usize = 43;
 
@@ -493,6 +607,11 @@ impl Tree {
             w.write_all(&id.to_le_bytes())?;
             w.write_all(&(text.len() as u64).to_le_bytes())?;
             w.write_all(text.as_bytes())?;
+        }
+        w.write_all(&(self.shared.len() as u64).to_le_bytes())?;
+        for (id, file) in &self.shared {
+            w.write_all(&id.to_le_bytes())?;
+            w.write_all(&file.to_le_bytes())?;
         }
         Ok(())
     }
@@ -611,7 +730,34 @@ impl Tree {
             }
             errors.push((id, text));
         }
+        let count = u64_of(r)?;
+        if count > n {
+            return Err(bad("shared count"));
+        }
+        let (mut shared, mut files) = (HashMap::new(), HashMap::<u32, Vec<NodeId>>::new());
+        for _ in 0..count {
+            let mut pair = [0u8; 8];
+            r.read_exact(&mut pair)?;
+            let id = u32::from_le_bytes(pair[0..4].try_into().unwrap());
+            let file = u32::from_le_bytes(pair[4..8].try_into().unwrap());
+            if u64::from(id) >= n || u64::from(file) >= n || shared.insert(id, file).is_some() {
+                return Err(bad("shared id"));
+            }
+            files.entry(file).or_default().push(id);
+        }
+        let top = files.keys().max().map_or(0, |&f| f + 1);
+        let files = (0..top)
+            .map(|f| {
+                let mut ids = files.remove(&f).unwrap_or_default();
+                ids.sort_unstable();
+                ids
+            })
+            .collect();
         Ok(Tree {
+            shared,
+            files,
+            // Nothing more is listed into a tree that was read.
+            inodes: HashMap::new(),
             arrived: HashMap::new(),
             origins: HashMap::new(),
             root_path,
@@ -656,6 +802,69 @@ mod tests {
             &listing(&[("x", NodeKind::File, 10, 9), ("y", NodeKind::File, 30, 29)]),
         );
         t
+    }
+
+    /// /r { a/ { one (50) }, b/ { two, another name of one } }
+    fn linked() -> Tree {
+        let mut t = Tree::new(PathBuf::from("/r"), entry(NodeKind::Dir, 0, 0));
+        t.add_listing(
+            ROOT,
+            &listing(&[("a", NodeKind::Dir, 0, 0), ("b", NodeKind::Dir, 0, 0)]),
+        );
+        for (dir, name, size) in [(1, "one", 50), (2, "two", 0)] {
+            let mut l = listing(&[(name, NodeKind::File, size, size)]);
+            l.share_last(1, 99);
+            t.add_listing(dir, &l);
+        }
+        t
+    }
+
+    #[test]
+    fn removing_the_counted_name_of_a_file_counts_it_at_the_other() {
+        let sizes = |t: &Tree| [ROOT, 1, 2].map(|id| t.size(id, SizeMode::Allocated));
+        for gone in [3, 1] {
+            let mut t = linked();
+            assert_eq!(sizes(&t), [50, 50, 0]);
+            assert!(t.counted_elsewhere(4) && !t.counted_elsewhere(3));
+            t.remove(gone);
+            assert_eq!(sizes(&t)[0], 50, "{gone}");
+            assert_eq!(sizes(&t)[2], 50, "{gone}");
+            assert!(!t.counted_elsewhere(4));
+            t.remove(4);
+            assert_eq!(sizes(&t)[0], 0, "{gone}");
+        }
+        // Removing the other name changes no total.
+        let mut t = linked();
+        t.remove(4);
+        assert_eq!(sizes(&t), [50, 50, 0]);
+    }
+
+    #[test]
+    fn a_file_is_counted_at_its_first_name_whichever_was_read_first() {
+        for first_read in [1, 2] {
+            let mut t = Tree::new(PathBuf::from("/r"), entry(NodeKind::Dir, 0, 0));
+            t.add_listing(
+                ROOT,
+                &listing(&[("a", NodeKind::Dir, 0, 0), ("b", NodeKind::Dir, 0, 0)]),
+            );
+            for (dir, size) in [(first_read, 50), (3 - first_read, 0)] {
+                let mut l = listing(&[("f", NodeKind::File, size, size)]);
+                l.share_last(1, 99);
+                t.add_listing(dir, &l);
+            }
+            let sizes = [ROOT, 1, 2].map(|id| t.size(id, SizeMode::Allocated));
+            assert_eq!(sizes, [50, 50, 0], "{first_read}");
+        }
+    }
+
+    #[test]
+    fn a_tree_read_back_still_knows_which_names_share_a_file() {
+        let mut bytes = Vec::new();
+        linked().write_to(&mut bytes).unwrap();
+        let mut t = Tree::read_from(&mut bytes.as_slice()).unwrap();
+        assert!(t.is_shared(3) && t.counted_elsewhere(4) && !t.is_shared(1));
+        t.remove(3);
+        assert_eq!(t.size(ROOT, SizeMode::Allocated), 50);
     }
 
     #[test]

@@ -196,6 +196,10 @@ pub(crate) fn file_list_of<'a>(
         } else {
             r.folder.clone()
         };
+        let sub = match r.links {
+            Some(note) => format!("{note} · {sub}"),
+            None => sub,
+        };
         let mut info = format_size(r.size);
         if let Some(day) = date(r.mtime).filter(|_| app.page == Page::Old) {
             info = format!("{day}   {info}");

@@ -31,7 +31,7 @@ right stops a scan; afterward it scans the folder again. The house button beside
 and folders**, goes back to the start page. A narrow window has only the menu entry.
 
 A scan reads names, sizes and dates. It does not follow symbolic links or enter other mounted disks, and a file
-with several hard links is counted once.
+with several hard links is counted once, under the first of its names; the lists say which names have others.
 
 ## Reading the overview
 

@@ -327,11 +327,18 @@ impl Shared {
                 }
                 continue;
             }
-            if !is_dir && md.nlink() > 1 && !lock(&self.links).insert((md.dev(), md.ino())) {
+            let shared = !is_dir && md.nlink() > 1;
+            if shared && !lock(&self.links).insert((md.dev(), md.ino())) {
                 entry.allocated = 0;
                 entry.apparent = 0;
             }
-            if listing.push(&item.file_name(), entry) && is_dir {
+            if !listing.push(&item.file_name(), entry) {
+                continue;
+            }
+            if shared {
+                listing.share_last(md.dev(), md.ino());
+            }
+            if is_dir {
                 subdirs.push((item.path(), listing.entries.len() as u32 - 1));
             }
         }

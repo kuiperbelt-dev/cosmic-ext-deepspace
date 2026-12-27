@@ -27,6 +27,17 @@ pub struct FileRow {
     pub size: u64,
     pub mtime: u64,
     pub reason: &'static str,
+    /// What to say of a file with several names.
+    pub links: Option<&'static str>,
+}
+
+/// What a list says of an item whose file has other names.
+pub fn link_note(tree: &Tree, id: NodeId) -> Option<&'static str> {
+    if tree.counted_elsewhere(id) {
+        Some("Counted under another name")
+    } else {
+        tree.is_shared(id).then_some("Has another name")
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -376,6 +387,7 @@ pub fn row(tree: &Tree, id: NodeId, mode: SizeMode, reason: &'static str) -> Fil
         size: tree.size(id, mode),
         mtime: tree.mtime(id),
         reason,
+        links: link_note(tree, id),
     }
 }
 
@@ -727,6 +739,7 @@ mod tests {
 
     fn lists(tag: &str) -> Lists {
         let r = |name: &str| FileRow {
+            links: None,
             id: 1,
             name: format!("{tag}-{name}"),
             folder: String::new(),
