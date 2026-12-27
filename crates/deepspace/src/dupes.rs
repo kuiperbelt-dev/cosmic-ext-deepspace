@@ -488,14 +488,44 @@ pub fn remove_guarded(
     (answers, error)
 }
 
+/// Files that sit at the top of a source code project.
+const PROJECT_FILES: [&str; 8] = [
+    ".git",
+    "Cargo.toml",
+    "package.json",
+    "pyproject.toml",
+    "go.mod",
+    "CMakeLists.txt",
+    "meson.build",
+    "pom.xml",
+];
+
+/// Whether `id` is somewhere inside a source code project, where a second copy of a file is usually needed.
+/// `known` keeps the answer for each folder.
+fn in_project(tree: &Tree, id: NodeId, known: &mut HashMap<NodeId, bool>) -> bool {
+    let Some(folder) = tree.parent(id) else {
+        return false;
+    };
+    if let Some(&yes) = known.get(&folder) {
+        return yes;
+    }
+    let top = tree
+        .children(folder)
+        .any(|c| PROJECT_FILES.iter().any(|f| tree.name(c) == *f));
+    let yes = top || in_project(tree, folder, known);
+    known.insert(folder, yes);
+    yes
+}
+
 /// Rows and removal targets for a search result. Reads the disk: run it off
 /// the UI thread.
 ///
 /// Only the first `shown` groups get targets: nothing the page does not list
-/// is picked. A group whose oldest date is shared gets none either.
+/// is picked. A group whose oldest date is shared gets none either, nor does a copy inside a project.
 pub fn ready(tree: &Tree, found: Found, shown: usize) -> Ready {
     let mut targets = Vec::new();
     let mut guards = Vec::new();
+    let mut projects = HashMap::new();
     let groups = found
         .groups
         .into_iter()
@@ -523,6 +553,9 @@ pub fn ready(tree: &Tree, found: Found, shown: usize) -> Ready {
             let tie = g.copies.len() > 1 && g.copies[0].mtime == g.copies[1].mtime;
             if n < shown && !tie {
                 for c in copies.iter().skip(1) {
+                    if in_project(tree, c.id, &mut projects) {
+                        continue;
+                    }
                     if let Ok(target) =
                         crate::app::current_target(&tree.path(c.id), NodeKind::File, c.mtime)
                     {
@@ -883,6 +916,66 @@ mod tests {
         let r = ready(&t, found, 10);
         assert!(!r.groups[0].tie);
         assert_eq!(r.targets.iter().map(|p| p.id).collect::<Vec<_>>(), [2]);
+    }
+
+    #[test]
+    fn a_copy_inside_a_project_is_not_picked() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("p/src")).unwrap();
+        let e = |kind, mtime| Entry {
+            allocated: 4,
+            apparent: 4,
+            mtime,
+            kind,
+            name_len: 0,
+        };
+        let mut t = Tree::new(dir.path().to_path_buf(), e(NodeKind::Dir, 5));
+        let mut add = |folder, names: &[(&str, NodeKind, u32)]| {
+            let mut l = Listing::default();
+            for &(name, kind, mtime) in names {
+                let path = t.path(folder).join(name);
+                if kind == NodeKind::File {
+                    std::fs::write(&path, b"data").unwrap();
+                    let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(mtime.into());
+                    let f = std::fs::File::options().write(true).open(&path).unwrap();
+                    f.set_modified(time).unwrap();
+                }
+                l.push(OsStr::new(name), e(kind, mtime));
+            }
+            t.add_listing(folder, &l).unwrap();
+        };
+        // 1 a, 2 c, 3 p; 4 Cargo.toml, 5 src; 6 b
+        add(
+            ROOT,
+            &[
+                ("a", NodeKind::File, 5),
+                ("c", NodeKind::File, 9),
+                ("p", NodeKind::Dir, 5),
+            ],
+        );
+        add(
+            3,
+            &[("Cargo.toml", NodeKind::File, 5), ("src", NodeKind::Dir, 5)],
+        );
+        add(5, &[("b", NodeKind::File, 9)]);
+        let copies = [(1, 5), (2, 9), (6, 9)]
+            .map(|(id, mtime)| FileCopy {
+                id,
+                path: t.path(id),
+                mtime,
+            })
+            .into();
+        let found = Found {
+            groups: vec![Found1 {
+                size: 4,
+                wasted: 8,
+                copies,
+            }],
+            skipped: 0,
+        };
+        let r = ready(&t, found, 10);
+        assert_eq!(r.targets.iter().map(|p| p.id).collect::<Vec<_>>(), [2]);
+        assert_eq!(r.groups[0].copies.len(), 3, "it is still listed");
     }
 
     /// The guard of a two-file group while `removing` is being removed.

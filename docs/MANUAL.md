@@ -168,6 +168,7 @@ The search selects copies for you:
 
 - In each group the copy with the oldest change date is kept and the others are selected.
 - If the two oldest copies have the same change time, none is selected. Choose the ones to delete.
+- A copy inside a source code project (a folder with `.git`, `Cargo.toml`, `package.json` or the like) is not selected.
 - A copy that changed since the scan is not selected.
 - The 200 groups that waste the most space are listed. Nothing in the rest is selected.
 
