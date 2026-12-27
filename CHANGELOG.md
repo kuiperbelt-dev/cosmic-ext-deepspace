@@ -21,6 +21,7 @@
 - A right-click opens a menu: Open, Show in Files, Copy the path and Select for deleting. It no longer marks at once.
 - Folders that hold your apps' settings and data (.config, .local, .var) say so, in the panel and before deleting.
 - Deleting a big folder counts the files as they go, and Stop works inside the folder.
+- After Undo the message says how many items were put back.
 
 ## 0.1.3 (2026-12-25)
 

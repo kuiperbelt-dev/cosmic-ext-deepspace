@@ -6,7 +6,7 @@ use crate::keys::Shortcut;
 use crate::leave::Unfinished;
 use crate::review::{Answer, Review};
 use cosmic::app::Task;
-use cosmic::widget::toaster::{self, Toast};
+use cosmic::widget::toaster::{self, Toast, Toasts};
 use scanner::{NodeId, Removal, Target};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -110,6 +110,8 @@ impl App {
             return Task::none();
         };
         let Undo { scan_id, items, .. } = self.undo.remove(at);
+        // The message about the removal no longer holds.
+        self.toasts = Toasts::new(Message::CloseToast);
         let home = self.home.clone();
         say!("{} putting {} items back", clock(), items.len());
         let unfinished = Unfinished::start();
@@ -146,14 +148,23 @@ impl App {
             });
         }
         let back = results.iter().filter(|r| r.2.is_ok());
+        let count = back.clone().count() as u64;
+        let told = match count {
+            0 => Task::none(),
+            _ => {
+                let text = format!("{} put back", crate::view::items(count));
+                let toast = Toast::new(text).duration(toaster::Duration::Short);
+                self.toasts.push(toast).map(cosmic::Action::App)
+            }
+        };
         // Another scan has its own tree, which may have been read without them.
         if scan_id != self.scan_id {
             let Some(root) = self.root_path() else {
-                return self.load_disks();
+                return Task::batch([told, self.load_disks()]);
             };
             return match back.into_iter().any(|r| r.1.starts_with(&root)) {
-                true => self.scan(&root),
-                false => Task::none(),
+                true => Task::batch([told, self.scan(&root)]),
+                false => told,
             };
         }
         for (id, ..) in back {
@@ -165,7 +176,7 @@ impl App {
             }
         }
         self.lists_stale = true;
-        Task::batch([self.load_disks(), self.catch_up()])
+        Task::batch([told, self.load_disks(), self.catch_up()])
     }
 
     /// A plain Enter: the dialog's main button, else open what is selected.
