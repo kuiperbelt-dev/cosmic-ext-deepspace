@@ -27,7 +27,7 @@ pub(crate) fn finder(app: &App, page: Page, size: cosmic::iced::Size) -> Element
         ),
         Page::Search => (format!("Names with “{}”", app.query), None, &app.found),
         Page::Cleanup => return cleanup(app, lists, size),
-        Page::Grew => return grew(app, size),
+        Page::Grew => return grew(app),
         Page::Map | Page::Duplicates => unreachable!("not a list page"),
     };
     let list_filter = app.filters.get(page);
@@ -512,7 +512,7 @@ fn commands(list: &[scanner::CleanupCommand]) -> Element<'_, Message> {
     widget::scrollable(col).height(Length::Fill).into()
 }
 
-pub(crate) fn grew(app: &App, size: cosmic::iced::Size) -> Element<'_, Message> {
+pub(crate) fn grew(app: &App) -> Element<'_, Message> {
     let sp = theme::spacing();
     let Some(g) = &app.grew else {
         let wait = if app.walk.as_ref().is_some_and(|w| w.progress().canceled) {

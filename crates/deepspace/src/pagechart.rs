@@ -3,7 +3,7 @@
 
 use crate::app::Message;
 use crate::color::{self, Rgb};
-use crate::lists::{self, Filter, Grew, Lists, AGE_LABELS};
+use crate::lists::{self, Filter, Lists, AGE_LABELS};
 use crate::sunburst::{fit, text_width};
 use cosmic::iced::alignment::Vertical;
 use cosmic::iced::core::text::{Alignment, Shaping};
@@ -12,7 +12,6 @@ use cosmic::iced::{mouse, Color, Point, Rectangle, Size};
 use cosmic::{Renderer, Theme};
 use scanner::format_size;
 use std::cell::Cell;
-use std::path::Path as FsPath;
 
 /// Height of a page chart.
 pub const HEIGHT: f32 = 160.0;
@@ -23,7 +22,6 @@ const TEXT_PX: f32 = 12.5;
 /// Narrowest label column of a bar chart.
 const MIN_LABEL_W: f32 = 90.0;
 const VALUE_W: f32 = 84.0;
-const MAX_ROWS: usize = 6;
 const ROW_H: f32 = 24.0;
 const LEGEND_ROW: f32 = 20.0;
 const LEGEND_COLS: usize = 2;
