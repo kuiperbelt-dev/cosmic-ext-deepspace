@@ -145,9 +145,8 @@ fn filter_bar<'a>(page: Page, f: ListFilter) -> Element<'a, Message> {
             move |i| edit(FilterEdit::Changed(CHANGED[i].0)),
         ));
     }
-    let clear =
-        button::standard("Clear").on_press_maybe((!f.is_any()).then_some(edit(FilterEdit::Clear)));
-    bar.push(clear).wrap().into()
+    let clear = (!f.is_any()).then(|| button::standard("Clear").on_press(edit(FilterEdit::Clear)));
+    bar.push_maybe(clear).wrap().into()
 }
 
 /// What a chart bar has narrowed the list to, and how to undo it.
