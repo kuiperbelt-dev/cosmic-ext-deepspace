@@ -36,6 +36,7 @@
 - A folder that is gone says so, and the start page still lists the disks.
 - The Edit menu can show the open folder in Files and copy its path.
 - What grew shows its list without repeating it as bars.
+- "Choose a folder…" on the start page stays in view however many places are listed.
 
 ## 0.1.3 (2026-12-25)
 

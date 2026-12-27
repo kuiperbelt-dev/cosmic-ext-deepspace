@@ -42,15 +42,17 @@ pub(crate) fn start(app: &App) -> Element<'_, Message> {
             .into_owned();
         col = col.push(place("folder-symbolic", name, p));
     }
-    col = col.push(widget::space::vertical().height(sp.space_s)).push(
-        container(button::suggested("Choose a folder…").on_press(Message::Browse))
-            .center_x(Length::Fill),
-    );
+    // Below the places, which scroll, so it is always in view.
+    let choose = container(button::suggested("Choose a folder…").on_press(Message::Browse))
+        .padding(sp.space_s)
+        .center_x(Length::Fill);
     let middle = container(col)
         .padding([0, sp.space_s])
         .center_x(Length::Fill);
-    container(widget::scrollable(middle))
-        .center(Length::Fill)
+    let places = container(widget::scrollable(middle)).center(Length::Fill);
+    column::with_capacity(2)
+        .push(places)
+        .push(choose)
         .into()
 }
 
