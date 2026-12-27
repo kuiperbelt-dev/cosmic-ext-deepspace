@@ -211,7 +211,7 @@ fn page(app: &App) -> Element<'_, Message> {
     } else {
         start(app)
     };
-    let mut col = column::with_capacity(4);
+    let mut col = column::with_capacity(5);
     if let Some(form @ search::Form::Line) = app.search_form() {
         let sp = theme::spacing();
         col = col.push(container(search_box(app, form)).padding([0, 0, sp.space_xs, 0]));
@@ -222,6 +222,12 @@ fn page(app: &App) -> Element<'_, Message> {
     }
     if !app.marks.is_empty() {
         col = col.push(review_bar(app));
+    }
+    // The toolkit puts a message at the foot of the window: keep the bars above it.
+    let bars = app.note.is_some() || !app.marks.is_empty();
+    if let Some(lines) = app.toast_lines.filter(|_| bars) {
+        let height = 48.0 + 20.0 * f32::from(lines);
+        col = col.push(widget::space::vertical().height(Length::Fixed(height)));
     }
     col.height(Length::Fill).into()
 }

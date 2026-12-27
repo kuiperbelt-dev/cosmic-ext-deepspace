@@ -119,14 +119,13 @@ fn results(app: &App) -> Element<'_, Message> {
     let mut list = column::with_capacity(d.live.len().min(dupes::SHOWN_GROUPS) * 2 + 1);
     for l in d.live.iter().take(dupes::SHOWN_GROUPS) {
         let g = &d.groups[l.group];
-        let wasted = g.size * (l.copies.len() as u64 - 1);
         let mut head = row::with_capacity(2)
             .spacing(sp.space_s)
             .push(text::heading(format!(
                 "{} × {} · {} wasted",
                 format_size(g.size),
                 l.copies.len(),
-                format_size(wasted)
+                format_size(l.free)
             )));
         if g.tie {
             head = head.push(text::caption("Same date: choose the copy to keep"));
@@ -187,7 +186,10 @@ fn copy_row<'a>(
         .push(
             column::with_capacity(2)
                 .push(one_line(text::body(r.name.as_str())))
-                .push(one_line(text::caption(r.folder.as_str())))
+                .push(one_line(text::caption(match r.links {
+                    Some(note) => format!("{note} · {}", r.folder),
+                    None => r.folder.clone(),
+                })))
                 .width(Length::Fill),
         )
         .push(text::body(when));

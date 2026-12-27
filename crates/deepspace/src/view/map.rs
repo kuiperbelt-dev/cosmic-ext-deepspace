@@ -639,9 +639,10 @@ pub(crate) fn list_row<'a>(app: &'a App, r: &'a Row) -> Element<'a, Message> {
     } else {
         widget::space::horizontal().width(12).into()
     });
-    let body = column::with_capacity(2)
+    let body = column::with_capacity(3)
         .spacing(sp.space_xxxs)
         .push(line)
+        .push_maybe(r.links.map(text::caption))
         .push_maybe((!r.other_disk).then(|| share_bar(r.share, r.color)));
     let cell = button::custom(body)
         .padding([sp.space_xxs, sp.space_xs])

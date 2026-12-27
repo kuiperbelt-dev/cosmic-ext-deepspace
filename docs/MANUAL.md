@@ -31,7 +31,7 @@ right stops a scan; afterward it scans the folder again. The house button beside
 and folders**, goes back to the start page. A narrow window has only the menu entry.
 
 A scan reads names, sizes and dates. It does not follow symbolic links or enter other mounted disks, and a file
-with several hard links is counted once.
+with several hard links is counted once, under the first of its names; the lists say which names have others.
 
 ## Reading the overview
 
@@ -181,7 +181,7 @@ Selected copies count like any other item. Nothing happens to them until you [re
 ## What grew
 
 After a complete scan Deepspace keeps the size of each folder of 10 MB or more. The next time you scan the
-same folder, this page lists up to 200 folders that grew or shrank since then, by size on disk. Where one folder
+same folder, this page lists up to 200 folders that grew or shrank by 10 MB or more since then, by size on disk. Where one folder
 inside accounts for at least 90% of a change, the outer folder is left out. Click a row to open that folder, if it
 is still there.
 

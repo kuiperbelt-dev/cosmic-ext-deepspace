@@ -196,6 +196,10 @@ pub(crate) fn file_list_of<'a>(
         } else {
             r.folder.clone()
         };
+        let sub = match r.links {
+            Some(note) => format!("{note} · {sub}"),
+            None => sub,
+        };
         let mut info = format_size(r.size);
         if let Some(day) = date(r.mtime).filter(|_| app.page == Page::Old) {
             info = format!("{day}   {info}");
@@ -580,7 +584,7 @@ pub(crate) fn grew(app: &App) -> Element<'_, Message> {
     } else if g.changes.is_empty() {
         col = col.push(nothing(
             "go-up-symbolic",
-            "No folder of 10 MB or more changed size",
+            "No folder grew or shrank by 10 MB or more",
         ));
     } else if !g.changes.is_empty() {
         col = col.push(widget::scrollable(list).height(Length::Fill));

@@ -23,6 +23,8 @@ pub struct Row {
     pub unreadable: bool,
     /// Another disk is mounted here; its files are not part of this scan.
     pub other_disk: bool,
+    /// What to say of a file with several names.
+    pub links: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -175,6 +177,7 @@ impl Browse {
                     color: colors.get(&id).copied().unwrap_or(color::SMALLER_ITEMS),
                     unreadable: tree.is_unreadable(id),
                     other_disk: tree.is_other_disk(id),
+                    links: crate::lists::link_note(tree, id),
                 }
             })
             .collect();

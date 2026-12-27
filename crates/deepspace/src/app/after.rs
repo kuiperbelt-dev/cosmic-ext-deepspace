@@ -131,6 +131,7 @@ impl App {
         if let Some(note) = review.trash_note() {
             text.push_str(&format!("\n{note}"));
         }
+        let lines = text.lines().count() as u16;
         let mut toast = Toast::new(text).duration(toaster::Duration::Long);
         let items = review.in_the_trash();
         if !items.is_empty() {
@@ -143,7 +144,26 @@ impl App {
             });
             toast = toast.action("Undo".into(), move |id| Message::Undo(number, id));
         }
-        self.toasts.push(toast).map(cosmic::Action::App)
+        self.say_toast(toast, lines)
+    }
+
+    fn say_toast(&mut self, toast: Toast<Message>, lines: u16) -> Task<Message> {
+        // One at a time: it is what the room under the bars is for.
+        self.toasts = Toasts::new(Message::CloseToast);
+        self.said += 1;
+        self.toast_lines = Some(lines);
+        let said = self.said;
+        self.toasts.push(toast).map(move |message| {
+            cosmic::Action::App(match message {
+                Message::CloseToast(id) => Message::ToastExpired(said, id),
+                other => other,
+            })
+        })
+    }
+
+    pub(super) fn close_toast(&mut self, id: cosmic::widget::toaster::ToastId) {
+        self.toasts.remove(id);
+        self.toast_lines = None;
     }
 
     /// Puts the items of removal `number` back, on a worker thread.
@@ -154,6 +174,7 @@ impl App {
         let Undo { scan_id, items, .. } = self.undo.remove(at);
         // The message about the removal no longer holds.
         self.toasts = Toasts::new(Message::CloseToast);
+        self.toast_lines = None;
         let home = self.home.clone();
         say!("{} putting {} items back", clock(), items.len());
         let unfinished = Unfinished::start();
@@ -196,7 +217,7 @@ impl App {
             _ => {
                 let text = format!("{} put back", crate::view::items(count));
                 let toast = Toast::new(text).duration(toaster::Duration::Short);
-                self.toasts.push(toast).map(cosmic::Action::App)
+                self.say_toast(toast, 1)
             }
         };
         // Another scan has its own tree, which may have been read without them.

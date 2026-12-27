@@ -208,7 +208,7 @@ pub fn age_checked(tree: &Tree, dirs: &CleanupDirs, id: NodeId) -> Option<u64> {
 /// compares the disk against this; see [`crate::Target::file`].
 pub fn file_seen(tree: &Tree, id: NodeId) -> Option<FileState> {
     (tree.kind(id) == NodeKind::File).then(|| FileState {
-        size: tree.size(id, SizeMode::Apparent),
+        size: tree.file_size(id, SizeMode::Apparent),
         mtime: tree.mtime(id),
     })
 }
