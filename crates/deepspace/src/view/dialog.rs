@@ -162,6 +162,15 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
         }
         // As tall as the step before it, so the dialog's top edge and its
         // buttons stay where they are.
+        Stage::Confirm if r.emptying => d
+            .icon(icon::from_name("dialog-warning-symbolic").size(48))
+            .title("Empty Trash?")
+            .body(format!("{total} will be deleted and can't be put back."))
+            .primary_action(button::destructive("Empty Trash").on_press(Message::ReviewConfirm))
+            .secondary_action(starts_on(
+                button::standard("Cancel").on_press(Message::ReviewClose),
+            ))
+            .into(),
         Stage::Confirm => d
             .control(
                 widget::scrollable(r.chosen().fold(

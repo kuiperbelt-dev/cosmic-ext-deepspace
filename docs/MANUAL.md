@@ -93,6 +93,8 @@ group.
 Only what is inside the scanned folder is listed, so scan your home folder to see most of it. Read what each
 group covers before selecting all of it.
 
+The **Trash** group lists what the Trash holds and has **Empty Trash…**, which asks once and then deletes all of it.
+
 | Group | What it lists |
 |---|---|
 | Trash | Your Trash folder, and your trash folder at the top of the scanned disk |

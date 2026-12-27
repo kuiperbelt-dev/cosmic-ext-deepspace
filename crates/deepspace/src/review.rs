@@ -59,6 +59,8 @@ pub struct Review {
     pub freed: u64,
     pub failed: Vec<(PathBuf, Failure)>,
     pub stopping: bool,
+    /// Opened by "Empty Trash…": the one question is all it asks.
+    pub emptying: bool,
     /// Those of `removed` that went to the Trash.
     trashed: Vec<NodeId>,
     /// Items deleted with administrator rights, and their size.
@@ -95,6 +97,7 @@ impl Review {
             freed: 0,
             failed: Vec::new(),
             stopping: false,
+            emptying: false,
             trashed: Vec::new(),
             admin_removed: 0,
             admin_freed: 0,
@@ -142,8 +145,14 @@ impl Review {
         }
     }
 
+    /// Goes straight to the question whether to empty the Trash it holds.
+    pub fn ask_to_empty(&mut self) {
+        self.go(Removal::Permanent);
+        self.emptying = true;
+    }
+
     pub fn back(&mut self) {
-        if self.stage == Stage::Confirm {
+        if self.stage == Stage::Confirm && !self.emptying {
             self.stage = Stage::Choose;
             self.how = Removal::Trash;
         }
@@ -274,7 +283,8 @@ impl Review {
     pub fn escape(&self) -> Option<Answer> {
         match self.stage {
             Stage::Choose | Stage::Done => Some(Answer::Close),
-            Stage::Confirm => Some(Answer::Back),
+            Stage::Confirm if !self.emptying => Some(Answer::Back),
+            Stage::Confirm => Some(Answer::Close),
             Stage::ConfirmAdmin => Some(Answer::AdminBack),
             Stage::Removing { .. } | Stage::AdminRemoving => None,
         }
@@ -288,6 +298,9 @@ impl Review {
     /// What was done, `None` when nothing was. Space is only said to be freed
     /// when it was: not for a file that has another name.
     pub fn removed_text(&self) -> Option<String> {
+        if self.emptying && self.failed.is_empty() && !self.removed.is_empty() {
+            return Some("Trash emptied".into());
+        }
         let as_user = self.removed.len() - self.admin_removed;
         let mut parts = Vec::new();
         if as_user > 0 {
@@ -720,6 +733,18 @@ mod tests {
         r.take_next();
         r.admin_error = Some("Not authorized".into());
         assert!(!r.quiet());
+    }
+
+    #[test]
+    fn emptying_the_trash_asks_once_and_escape_leaves() {
+        let mut r = review(&["/home/u/.local/share/Trash"]);
+        r.ask_to_empty();
+        assert_eq!((&r.stage, r.how), (&Stage::Confirm, Removal::Permanent));
+        assert!(matches!(r.escape(), Some(Answer::Close)));
+        r.back();
+        assert_eq!(r.stage, Stage::Confirm);
+        r.confirm();
+        assert!(matches!(r.stage, Stage::Removing { .. }));
     }
 
     #[test]

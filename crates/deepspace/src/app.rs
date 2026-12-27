@@ -107,6 +107,8 @@ pub enum Message {
     MarkAll(Vec<NodeId>),
     UnmarkAll(Vec<NodeId>),
     Review,
+    /// Ask whether to empty the Trash folders `.0`.
+    EmptyTrash(Vec<NodeId>),
     ReviewToggle(usize),
     ReviewGo(Removal),
     ReviewConfirm,
@@ -755,14 +757,12 @@ impl App {
         self.dupes.forget_premark(id);
     }
 
-    fn open_review(&mut self) {
+    fn open_review(&mut self, ids: &[NodeId]) {
         let Some(walk) = &self.walk else { return };
         let tree = walk.tree();
         let mode = self.browse.mode.into();
         let dirs = CleanupDirs::from_env(&self.home);
-        let items = self
-            .marks
-            .ids()
+        let items = ids
             .iter()
             .filter_map(|&id| {
                 let mut target = self.targets.get(&id)?.clone();
@@ -1211,7 +1211,26 @@ impl App {
             Message::Mark(id) => self.mark(id),
             Message::Unmark(id) => self.unmark(id),
             Message::ClearMarks => self.marks.clear(),
-            Message::Review => self.open_review(),
+            Message::Review => {
+                let ids = self.marks.ids().to_vec();
+                self.open_review(&ids);
+            }
+            Message::EmptyTrash(ids) => {
+                // The review takes each item as it is found now.
+                if let Some(walk) = &self.walk {
+                    let tree = walk.tree();
+                    for &id in &ids {
+                        match current_target(&tree.path(id), tree.kind(id), tree.mtime(id)) {
+                            Ok(t) => drop(self.targets.insert(id, t)),
+                            Err(e) => self.note = Some(format!("Trash: {e}")),
+                        }
+                    }
+                }
+                self.open_review(&ids);
+                if let Some(r) = &mut self.review {
+                    r.ask_to_empty();
+                }
+            }
             Message::ReviewToggle(i) => {
                 if let Some(r) = &mut self.review {
                     r.toggle(i);

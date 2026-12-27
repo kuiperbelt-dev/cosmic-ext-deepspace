@@ -302,6 +302,10 @@ pub(crate) fn cleanup<'a>(
                         column::with_capacity(2)
                             .push(text::body(lists::title(g.kind)))
                             .push(text::caption(match picked {
+                                // The Trash counts what is in it.
+                                _ if g.kind == scanner::CleanupKind::Trash => {
+                                    items(trash_held(app, g).len() as u64)
+                                }
                                 0 => items(g.rows.len() as u64),
                                 n => format!("{} · {n} selected", items(g.rows.len() as u64)),
                             }))
@@ -392,10 +396,17 @@ fn group_pane<'a>(app: &'a App, g: &'a lists::Group, narrow: bool) -> Element<'a
         .push(text::title4(lists::title(g.kind)))
         .push(text::caption(lists::about(g.kind)))
         .width(Length::Fill);
-    let picks = row::with_capacity(2)
-        .spacing(sp.space_xs)
-        .push(button::standard("Select all").on_press(Message::MarkAll(ids.clone())))
-        .push(button::standard("Select none").on_press(Message::UnmarkAll(ids)));
+    // The Trash is emptied as a whole, and shows what is in it.
+    let trash = g.kind == scanner::CleanupKind::Trash;
+    let picks = if trash {
+        row::with_capacity(1)
+            .push(button::standard("Empty Trash…").on_press(Message::EmptyTrash(ids)))
+    } else {
+        row::with_capacity(2)
+            .spacing(sp.space_xs)
+            .push(button::standard("Select all").on_press(Message::MarkAll(ids.clone())))
+            .push(button::standard("Select none").on_press(Message::UnmarkAll(ids)))
+    };
     let head: Element<'a, Message> = if narrow {
         column::with_capacity(2)
             .spacing(sp.space_xs)
@@ -413,9 +424,56 @@ fn group_pane<'a>(app: &'a App, g: &'a lists::Group, narrow: bool) -> Element<'a
     column::with_capacity(2)
         .spacing(sp.space_s)
         .push(head)
-        .push(file_list(app, &g.rows, true))
+        .push(if trash {
+            trash_list(app, g)
+        } else {
+            file_list(app, &g.rows, true)
+        })
         .into()
 }
+
+/// What the Trash folders of `g` hold, by size and name, largest first.
+fn trash_held(app: &App, g: &lists::Group) -> Vec<(u64, String)> {
+    let Some(walk) = &app.walk else {
+        return Vec::new();
+    };
+    let tree = walk.tree();
+    let mode = app.browse.mode.into();
+    let parts = g.rows.iter().flat_map(|r| tree.children(r.id));
+    let mut held: Vec<(u64, String)> = parts
+        .filter(|&p| tree.name(p) == "files")
+        .flat_map(|p| tree.children(p))
+        .map(|id| {
+            let name = tree.name(id).to_string_lossy().into_owned();
+            (tree.size(id, mode), name)
+        })
+        .collect();
+    held.sort_by(|a, b| b.cmp(a));
+    held
+}
+
+/// The names and sizes of what is in the Trash.
+fn trash_list<'a>(app: &'a App, g: &'a lists::Group) -> Element<'a, Message> {
+    let sp = theme::spacing();
+    let held = trash_held(app, g);
+    let more = held.len().saturating_sub(TRASH_SHOWN);
+    let mut col = column::with_capacity(held.len().min(TRASH_SHOWN) + 1);
+    for (size, name) in held.into_iter().take(TRASH_SHOWN) {
+        let line = row::with_capacity(2)
+            .spacing(sp.space_s)
+            .push(one_line(text::body(name)).width(Length::Fill))
+            .push(text::body(format_size(size)));
+        col = col.push(container(line).padding([sp.space_xxs, sp.space_xs]));
+    }
+    if more > 0 {
+        let more = format!("{} more", items(more as u64));
+        col = col.push(container(text::caption(more)).padding([sp.space_xxs, sp.space_xs]));
+    }
+    widget::scrollable(col).height(Length::Fill).into()
+}
+
+/// The most items of the Trash listed.
+const TRASH_SHOWN: usize = 200;
 
 /// Commands the app only shows: the user runs them in a terminal.
 fn commands(list: &[scanner::CleanupCommand]) -> Element<'_, Message> {

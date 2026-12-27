@@ -27,6 +27,7 @@
 - The arrow keys and Delete work on every list. In the Overview, Delete with no row selected picks the open folder.
 - The path stays on one line, with the open folder's name whole.
 - One set of words: you select items, then delete them. A group with nothing selected no longer says "0 picked".
+- The Trash group on Cleanup lists what is in the Trash and has Empty Trash….
 
 ## 0.1.3 (2026-12-25)
 
