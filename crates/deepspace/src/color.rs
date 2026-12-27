@@ -101,8 +101,6 @@ pub fn age_band(i: usize, n: usize) -> Rgb {
 }
 
 /// Folders that grew, and folders that shrank.
-pub const GREW: Rgb = Rgb(0.86, 0.38, 0.30);
-pub const SHRANK: Rgb = Rgb(0.30, 0.67, 0.45);
 
 pub fn lighter(c: Rgb) -> Rgb {
     let up = |v: f32| v + (1.0 - v) * 0.3;

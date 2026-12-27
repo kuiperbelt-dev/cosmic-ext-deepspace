@@ -52,8 +52,6 @@ pub struct Bar {
 pub enum Style {
     /// One bar per row, growing rightward.
     Rows,
-    /// Rows growing from a middle line, right for positive, left for negative.
-    Diverging,
     /// One column per bar, growing upward.
     Columns,
     /// One bar split in proportion, with a legend beneath.
@@ -116,7 +114,7 @@ fn layout(style: Style, bars: &[Bar], size: Size) -> Vec<Place> {
     let share = |b: &Bar| (b.amount.abs() / peak) as f32;
     let mut out = Vec::with_capacity(bars.len() * 2);
     match style {
-        Style::Rows | Style::Diverging => {
+        Style::Rows => {
             let n = bars.len().max(1) as f32;
             let row = (body / n).min(ROW_H);
             // The label column is as wide as the longest name, up to a third
@@ -126,27 +124,21 @@ fn layout(style: Style, bars: &[Bar], size: Size) -> Vec<Place> {
                 .map(|b| text_width(&b.label, TEXT_PX) + 14.0)
                 .fold(0.0_f32, f32::max);
             let label_w = longest.clamp(MIN_LABEL_W, size.width / 3.0);
-            let (zero, reach) = if style == Style::Rows {
-                (label_w, size.width - label_w - VALUE_W)
-            } else {
-                let half = (size.width - label_w) / 2.0;
-                (label_w + half, half - VALUE_W)
-            };
+            let reach = size.width - label_w - VALUE_W;
             for (i, b) in bars.iter().enumerate() {
                 let y = top + row * i as f32;
                 let len = (share(b) * reach.max(0.0)).max(2.0);
-                let neg = style == Style::Diverging && b.amount < 0.0;
-                let x = if neg { zero - len } else { zero };
                 let mid = y + row / 2.0;
-                let value = if neg {
-                    anchor(x - 6.0, mid, VALUE_W - 6.0, Alignment::Right)
-                } else {
-                    anchor(x + len + 6.0, mid, VALUE_W - 6.0, Alignment::Left)
-                };
+                let value = anchor(
+                    label_w + len + 6.0,
+                    mid,
+                    VALUE_W - 6.0,
+                    Alignment::Left,
+                );
                 out.push(Place {
                     bar: i,
                     hit: rect(0.0, y, size.width, row),
-                    fill: rect(x, y + row * 0.18, len, row * 0.64),
+                    fill: rect(label_w, y + row * 0.18, len, row * 0.64),
                     label: anchor(0.0, mid, label_w - 10.0, Alignment::Left),
                     value,
                     inside: None,
@@ -299,7 +291,7 @@ impl PageChart {
                 READOUT_H + STACK_BAR_H + 10.0 + rows as f32 * LEGEND_ROW + 6.0
             }
             Style::Columns => HEIGHT,
-            Style::Rows | Style::Diverging => {
+            Style::Rows => {
                 READOUT_H + self.bars.len().max(1) as f32 * ROW_H + 8.0
             }
         }
@@ -376,21 +368,6 @@ impl canvas::Program<Message, Theme, Renderer> for PageChart {
             hovered.is_some(),
             Alignment::Left,
         ));
-        if self.style == Style::Diverging {
-            let places = self.places(bounds.size());
-            if let Some(p) = places.first() {
-                let zero = if self.bars.first().is_some_and(|b| b.amount < 0.0) {
-                    p.fill.x + p.fill.width
-                } else {
-                    p.fill.x
-                };
-                let line = Path::line(
-                    Point::new(zero, READOUT_H),
-                    Point::new(zero, bounds.height - 2.0),
-                );
-                frame.stroke(&line, Stroke::default().with_color(dim).with_width(1.0));
-            }
-        }
         for p in self.places(bounds.size()) {
             let bar = &self.bars[p.bar];
             let lit = hovered == Some(p.bar);
@@ -565,44 +542,6 @@ pub fn signed_size(before: u64, after: u64) -> String {
     )
 }
 
-/// The folders that changed most, growth one color and shrinkage another.
-pub fn grew(grew: &Grew, root: &FsPath) -> PageChart {
-    let shown_from = root.parent().unwrap_or(root);
-    let bars = grew
-        .changes
-        .iter()
-        .take(MAX_ROWS)
-        .map(|c| {
-            let up = c.after >= c.before;
-            let name = c
-                .path
-                .file_name()
-                .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            let whole = c.path.strip_prefix(shown_from).unwrap_or(&c.path);
-            Bar {
-                label: name,
-                value: signed_size(c.before, c.after),
-                detail: format!(
-                    "{} · {} → {} · {}",
-                    whole.display(),
-                    format_size(c.before),
-                    format_size(c.after),
-                    signed_size(c.before, c.after)
-                ),
-                color: if up { color::GREW } else { color::SHRANK },
-                amount: if up { 1.0 } else { -1.0 } * c.after.abs_diff(c.before) as f64,
-                filter: None,
-                picked: false,
-            }
-        })
-        .collect();
-    PageChart {
-        bars,
-        style: Style::Diverging,
-        hint: "The folders that changed most since the earlier scan".into(),
-    }
-}
-
 fn count(n: u64, noun: &str) -> String {
     format!(
         "{} {noun}{}",
@@ -754,25 +693,6 @@ mod tests {
         assert_eq!(
             fit_value("1.2 GiB · 12%", at(70.0)).as_deref(),
             Some("1.2 GiB")
-        );
-    }
-
-    #[test]
-    fn diverging_bars_go_either_side_of_one_line() {
-        let bars = [bar(100.0), bar(-50.0)];
-        let places = layout(Style::Diverging, &bars, SIZE);
-        let (up, down) = (places[0].fill, places[1].fill);
-        assert!(
-            (down.x + down.width - up.x).abs() < 0.01,
-            "they meet at the line"
-        );
-        assert!(
-            (up.width - 2.0 * down.width).abs() < 0.01,
-            "length follows size"
-        );
-        assert!(
-            places[1].value.unwrap().align == Alignment::Right,
-            "shrinkage is labeled on its left"
         );
     }
 

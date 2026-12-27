@@ -580,9 +580,6 @@ pub(crate) fn grew(app: &App, size: cosmic::iced::Size) -> Element<'_, Message> 
             "No folder of 10 MB or more changed size",
         ));
     } else if !g.changes.is_empty() {
-        if room_for_chart(size) {
-            col = col.push(pagechart::widget(pagechart::grew(g, &root)));
-        }
         col = col.push(widget::scrollable(list).height(Length::Fill));
     }
     container(col)
