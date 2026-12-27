@@ -19,21 +19,13 @@ pub(crate) fn finder(app: &App, page: Page, size: cosmic::iced::Size) -> Element
         return nothing("system-search-symbolic", wait);
     };
     let (title, about, rows): (String, Option<&str>, &[FileRow]) = match page {
-        Page::Largest => (
-            "Largest files".into(),
-            None,
-            &lists.largest,
-        ),
+        Page::Largest => ("Largest files".into(), None, &lists.largest),
         Page::Old => (
             "Old files".into(),
             Some("Over 10 MiB, unchanged for a year"),
             &lists.old,
         ),
-        Page::Search => (
-            format!("Names with “{}”", app.query),
-            None,
-            &app.found,
-        ),
+        Page::Search => (format!("Names with “{}”", app.query), None, &app.found),
         Page::Cleanup => return cleanup(app, lists, size),
         Page::Grew => return grew(app, size),
         Page::Map | Page::Duplicates => unreachable!("not a list page"),
@@ -438,10 +430,10 @@ pub(crate) fn grew(app: &App, size: cosmic::iced::Size) -> Element<'_, Message> 
         };
         return nothing("go-up-symbolic", wait);
     };
-    let about = match g.since.and_then(date_time) {
-        Some(day) => format!("Folders that changed size since the scan on {day}. Sizes on disk."),
-        None => "Nothing to compare yet. Scan this folder again later to see what changed.".into(),
-    };
+    let about = g
+        .since
+        .and_then(date_time)
+        .map(|day| format!("Changed since {day}, sizes on disk"));
     let mut list = column::with_capacity(g.changes.len());
     let root = app.root_path().unwrap_or_default();
     let tree = app.walk.as_ref().map(|w| w.tree());
@@ -480,11 +472,17 @@ pub(crate) fn grew(app: &App, size: cosmic::iced::Size) -> Element<'_, Message> 
     let mut col = column::with_capacity(4)
         .spacing(sp.space_xxs)
         .push(text::title4("What grew"))
-        .push(text::caption(about));
+        .push_maybe(about.map(text::caption));
     if let Some(e) = &g.error {
         col = col.push(text::caption(e.as_str()));
     }
-    if g.since.is_some() && g.changes.is_empty() {
+    if g.since.is_none() {
+        col = col.push(
+            empty::page("go-up-symbolic", "Nothing to compare yet")
+                .line("Scan this folder again later")
+                .view(),
+        );
+    } else if g.changes.is_empty() {
         col = col.push(nothing(
             "go-up-symbolic",
             "No folder of 10 MiB or more changed size",

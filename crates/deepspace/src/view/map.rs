@@ -75,8 +75,18 @@ pub(crate) fn sidebar(app: &App, over: bool) -> Element<'_, Message> {
             Page::Largest,
             None,
         ),
-        nav("document-open-recent-symbolic", "Old files", Page::Old, None),
-        nav("edit-copy-symbolic", "Duplicates", Page::Duplicates, dupe_waste),
+        nav(
+            "document-open-recent-symbolic",
+            "Old files",
+            Page::Old,
+            None,
+        ),
+        nav(
+            "edit-copy-symbolic",
+            "Duplicates",
+            Page::Duplicates,
+            dupe_waste,
+        ),
         nav("go-up-symbolic", "What grew", Page::Grew, None),
     ];
     if !app.query.is_empty() {
@@ -182,7 +192,11 @@ pub(crate) fn chart_switch(app: &App) -> Element<'_, Message> {
     let one = |kind, icon_name, label| {
         tip(
             button::icon(icon::from_name(icon_name))
-                .selected(app.chart_kind == kind)
+                .class(if app.chart_kind == kind {
+                    theme::Button::Standard
+                } else {
+                    theme::Button::Icon
+                })
                 .on_press(Message::SetChart(kind)),
             label,
         )

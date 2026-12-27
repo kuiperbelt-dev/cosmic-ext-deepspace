@@ -42,8 +42,9 @@ pub(crate) fn drawer(app: &App, which: Drawer) -> drawer::Drawer<'_, Message> {
             "Close",
             Message::CloseDrawer,
         ),
-        Drawer::Shortcuts => drawer::drawer(shortcuts(), "Close", Message::CloseDrawer)
-            .title("Keyboard shortcuts"),
+        Drawer::Shortcuts => {
+            drawer::drawer(shortcuts(), "Close", Message::CloseDrawer).title("Keyboard shortcuts")
+        }
     }
 }
 
@@ -54,6 +55,7 @@ mod tests {
     use crate::keys::Shortcut;
     use cosmic::app::Core;
     use cosmic::Application;
+    use cosmic_ext_parts::search::Form;
 
     fn app() -> App {
         App::init(Core::default(), Flags { path: None }).0
@@ -78,6 +80,27 @@ mod tests {
         assert_eq!(app.drawer, Some(Drawer::Shortcuts));
         let _ = app.on_escape();
         assert!(app.drawer.is_none());
+    }
+
+    #[test]
+    fn escape_in_the_search_box_clears_it_and_closes_the_narrow_one() {
+        let mut app = app();
+        app.walk = Some(walk());
+        app.window_w = 460.0;
+        let _ = app.update(Message::OpenSearch);
+        let _ = app.update(Message::Search("a".into()));
+        let _ = app.update(Message::SearchEscape);
+        assert!(app.query.is_empty());
+        assert_eq!(app.search_form(), Some(Form::Button));
+    }
+
+    fn walk() -> std::sync::Arc<scanner::Walk> {
+        let dir = tempfile::tempdir().unwrap();
+        let walk = scanner::Walk::start(dir.path(), scanner::WalkOptions::default()).unwrap();
+        while !walk.progress().done {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        std::sync::Arc::new(walk)
     }
 
     #[test]

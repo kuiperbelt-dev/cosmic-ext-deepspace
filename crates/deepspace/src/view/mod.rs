@@ -1,7 +1,6 @@
 //! The widgets, built from the app's state.
 
 use crate::app::{App, Message, Page};
-use crate::shape::{self, Sidebar};
 use crate::browse::{Details, Mode, Row};
 use crate::chart;
 use crate::chart::Zoom;
@@ -10,6 +9,7 @@ use crate::lists::{self, FileRow};
 use crate::prefs::ChartKind;
 use crate::review::{Review, Stage};
 use crate::scanbar::ScanBar;
+use crate::shape::{self, Sidebar};
 use crate::sunburst::Sunburst;
 use crate::treemap_view::Treemap;
 use cosmic::iced::advanced::text::{Ellipsize, EllipsizeHeightLimit};
@@ -33,14 +33,14 @@ mod start;
 
 pub(crate) use about::{drawer, info as about_info};
 pub use dialog::review;
-pub use menu::MenuAction;
-use menu::menu_bar;
 pub(crate) use dialog::DIALOG_MAIN;
 use dialog::*;
 use duplicates::*;
 use finder::*;
 pub(crate) use map::sidebar;
 use map::*;
+use menu::menu_bar;
+pub use menu::MenuAction;
 use start::*;
 
 pub(crate) const PANEL_W: f32 = 340.0;
@@ -230,7 +230,10 @@ pub(crate) fn corners() -> [f32; 4] {
 }
 
 /// A page with nothing to list.
-pub(crate) fn nothing<'a>(icon_name: &'static str, title: impl Into<String>) -> Element<'a, Message> {
+pub(crate) fn nothing<'a>(
+    icon_name: &'static str,
+    title: impl Into<String>,
+) -> Element<'a, Message> {
     empty::page(icon_name, title).view()
 }
 

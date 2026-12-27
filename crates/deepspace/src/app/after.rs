@@ -189,11 +189,11 @@ impl App {
 mod tests {
     use super::*;
     use crate::app::Flags;
-    use cosmic_ext_parts::named::screen::Screen;
     use crate::review::Stage;
     use crate::view;
     use cosmic::app::Core;
     use cosmic::Application;
+    use cosmic_ext_parts::named::screen::Screen;
     use scanner::fs_filter::MountTable;
     use scanner::{Failure, NodeKind, Walk, WalkOptions, ROOT};
     use std::sync::Arc;
@@ -346,6 +346,20 @@ mod tests {
         assert!(app.undo.is_empty());
         let _ = app.update(Message::Enter);
         assert_eq!(stage(&app), None, "Enter closes it");
+    }
+
+    #[test]
+    fn the_menus_undo_takes_back_the_latest_removal_only() {
+        let (_dir, mut app, id) = app();
+        for _ in 0..2 {
+            let path = review(&mut app, id);
+            let _ = app.update(Message::ReviewGo(Removal::Trash));
+            let _ = app.update(Message::Removed(path, Ok(())));
+        }
+        assert!(app.can_undo());
+        let _ = app.update(Message::UndoLast);
+        let left: Vec<u64> = app.undo.iter().map(|u| u.number).collect();
+        assert_eq!(left, [1]);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use super::*;
-use cosmic_ext_parts::named::alone;
 use crate::review::Item;
+use cosmic_ext_parts::named::alone;
 use std::sync::LazyLock;
 
 // ---- review bar
@@ -131,7 +131,7 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                 ));
             }
             let d = d
-                .title(format!("Remove {count}?"))
+                .title(format!("Remove {count} ({total})?"))
                 .body(body)
                 .control(widget::scrollable(list).height(list_height(r)))
                 .secondary_action({
@@ -146,8 +146,7 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
             if chosen > 0 && movable == 0 {
                 d.primary_action(permanent).into()
             } else {
-                let size = format_size(r.acting(Removal::Trash).map(|i| i.size).sum());
-                let trash = button::suggested(format!("Move to Trash ({size})"))
+                let trash = button::suggested("Move to Trash")
                     .on_press_maybe((movable > 0).then_some(Message::ReviewGo(Removal::Trash)));
                 let trash = if movable > 0 {
                     starts_on(trash)
@@ -171,8 +170,7 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
             .title(format!("Delete {count} permanently?"))
             .body(format!("{total} will be deleted and can't be put back."))
             .primary_action(
-                button::destructive(format!("Delete {total} permanently"))
-                    .on_press(Message::ReviewConfirm),
+                button::destructive("Delete permanently").on_press(Message::ReviewConfirm),
             )
             .secondary_action(starts_on(
                 button::standard("Back").on_press(Message::ReviewBack),
@@ -259,8 +257,7 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                     (denied.len() as f32 * 28.0).clamp(28.0, 240.0),
                 )))
                 .primary_action(
-                    button::destructive(format!("Delete {size} permanently"))
-                        .on_press(Message::ReviewAdminGo),
+                    button::destructive("Delete permanently").on_press(Message::ReviewAdminGo),
                 )
                 .secondary_action(starts_on(
                     button::standard("Back").on_press(Message::ReviewAdminBack),

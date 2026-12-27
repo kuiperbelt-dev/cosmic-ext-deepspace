@@ -7,10 +7,7 @@ pub(crate) fn start(app: &App) -> Element<'_, Message> {
     let mut col = column::with_capacity(12)
         .max_width(PLACES_W)
         .spacing(sp.space_xxs)
-        .push(
-            container(text::title3("What's using your disk?"))
-                .center_x(Length::Fill),
-        )
+        .push(container(text::title3("What's using your disk?")).center_x(Length::Fill))
         .push(widget::space::vertical().height(sp.space_xs));
     for d in &app.disks {
         col = col.push(disk_card(d));
@@ -45,13 +42,13 @@ pub(crate) fn start(app: &App) -> Element<'_, Message> {
             .into_owned();
         col = col.push(place("folder-symbolic", name, p));
     }
-    col = col
-        .push(widget::space::vertical().height(sp.space_s))
-        .push(
-            container(button::suggested("Choose a folder…").on_press(Message::Browse))
-                .center_x(Length::Fill),
-        );
-    let middle = container(col).padding([0, sp.space_s]).center_x(Length::Fill);
+    col = col.push(widget::space::vertical().height(sp.space_s)).push(
+        container(button::suggested("Choose a folder…").on_press(Message::Browse))
+            .center_x(Length::Fill),
+    );
+    let middle = container(col)
+        .padding([0, sp.space_s])
+        .center_x(Length::Fill);
     container(widget::scrollable(middle))
         .center(Length::Fill)
         .into()

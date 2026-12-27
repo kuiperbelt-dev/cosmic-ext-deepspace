@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::keys::{Shortcut, KEYS};
-use cosmic::iced::keyboard::{Key};
+use cosmic::iced::keyboard::Key;
 use cosmic::widget::menu::key_bind::Modifier;
 use cosmic::widget::menu::{self, Item, ItemHeight, ItemWidth, KeyBind};
 use std::collections::HashMap;
@@ -54,7 +54,10 @@ static SHOWN: LazyLock<HashMap<KeyBind, MenuAction>> = LazyLock::new(|| {
             Shortcut::Undo => (MenuAction::Undo, bind(&[Modifier::Ctrl], ch("z"))),
             Shortcut::Search => (MenuAction::Search, bind(&[Modifier::Ctrl], ch("f"))),
             Shortcut::Preview => (MenuAction::Preview, bind(&[], ch(" "))),
-            Shortcut::Mark => (MenuAction::Mark, bind(&[], Key::Named(cosmic::iced::keyboard::key::Named::Delete))),
+            Shortcut::Mark => (
+                MenuAction::Mark,
+                bind(&[], Key::Named(cosmic::iced::keyboard::key::Named::Delete)),
+            ),
             Shortcut::Shortcuts => (MenuAction::Shortcuts, bind(&[Modifier::Ctrl], ch("?"))),
             _ => continue,
         };
@@ -155,15 +158,7 @@ mod tests {
         shown.sort();
         assert_eq!(
             shown,
-            [
-                "Ctrl + ?",
-                "Ctrl + F",
-                "Ctrl + O",
-                "Ctrl + Q",
-                "Ctrl + Z",
-                "Delete",
-                "Space"
-            ]
+            ["Ctrl + ?", "Ctrl + F", "Ctrl + O", "Ctrl + Q", "Ctrl + Z", "Delete", "Space"]
         );
     }
 }
