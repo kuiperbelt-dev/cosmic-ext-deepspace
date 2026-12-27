@@ -377,8 +377,17 @@ impl App {
                 Task::batch([shown, self.expect(root)])
             }
             Err(e) => {
-                self.note = Some(format!("Can't scan {}: {e}", path.display()));
-                Task::none()
+                self.note = Some(match e.kind() {
+                    std::io::ErrorKind::NotFound => {
+                        format!("This folder no longer exists: {}", path.display())
+                    }
+                    _ => format!("Can't scan {}: {e}", path.display()),
+                });
+                // The start page still needs its disks.
+                match self.walk {
+                    Some(_) => Task::none(),
+                    None => self.load_disks(),
+                }
             }
         }
     }
