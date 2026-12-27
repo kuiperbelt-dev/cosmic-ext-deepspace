@@ -199,10 +199,7 @@ fn copy_row<'a>(
         .on_press(Message::Select(r.id));
     let row = with_menu(app, r.id, false, mouse_area(cell));
     if blocked {
-        tip(
-            row,
-            "The last copy stays. Deselect another copy first.",
-        )
+        tip(row, "The last copy stays. Deselect another copy first.")
     } else {
         row
     }

@@ -127,12 +127,7 @@ fn layout(style: Style, bars: &[Bar], size: Size) -> Vec<Place> {
                 let y = top + row * i as f32;
                 let len = (share(b) * reach.max(0.0)).max(2.0);
                 let mid = y + row / 2.0;
-                let value = anchor(
-                    label_w + len + 6.0,
-                    mid,
-                    VALUE_W - 6.0,
-                    Alignment::Left,
-                );
+                let value = anchor(label_w + len + 6.0, mid, VALUE_W - 6.0, Alignment::Left);
                 out.push(Place {
                     bar: i,
                     hit: rect(0.0, y, size.width, row),
@@ -289,9 +284,7 @@ impl PageChart {
                 READOUT_H + STACK_BAR_H + 10.0 + rows as f32 * LEGEND_ROW + 6.0
             }
             Style::Columns => HEIGHT,
-            Style::Rows => {
-                READOUT_H + self.bars.len().max(1) as f32 * ROW_H + 8.0
-            }
+            Style::Rows => READOUT_H + self.bars.len().max(1) as f32 * ROW_H + 8.0,
         }
     }
 

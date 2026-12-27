@@ -744,7 +744,8 @@ impl App {
             return;
         }
         if self.dupes.blocked(&tree, &self.marks, id) {
-            self.note = Some("One copy of each duplicate stays. Deselect another copy first.".into());
+            self.note =
+                Some("One copy of each duplicate stays. Deselect another copy first.".into());
             return;
         }
         self.marks.add(&tree, id);
@@ -1087,7 +1088,11 @@ impl App {
                 };
                 let found = {
                     let tree = walk.tree();
-                    let first = tree.errors().iter().map(|e| e.0).find(|&id| tree.is_live(id));
+                    let first = tree
+                        .errors()
+                        .iter()
+                        .map(|e| e.0)
+                        .find(|&id| tree.is_live(id));
                     first.map(|id| (id, tree.parent(id)))
                 };
                 if let Some((id, parent)) = found {

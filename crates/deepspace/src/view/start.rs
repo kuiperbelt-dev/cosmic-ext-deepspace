@@ -50,10 +50,7 @@ pub(crate) fn start(app: &App) -> Element<'_, Message> {
         .padding([0, sp.space_s])
         .center_x(Length::Fill);
     let places = container(widget::scrollable(middle)).center(Length::Fill);
-    column::with_capacity(2)
-        .push(places)
-        .push(choose)
-        .into()
+    column::with_capacity(2).push(places).push(choose).into()
 }
 
 pub(crate) fn disk_icon(d: &Disk) -> &'static str {

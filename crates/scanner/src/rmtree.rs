@@ -592,7 +592,12 @@ pub(crate) mod tests {
     }
 
     fn rm(p: &Path) -> Result<u64, Failure> {
-        remove_checked(p.parent().unwrap(), p.file_name().unwrap(), &any(id_of(p)), &Watch::default())
+        remove_checked(
+            p.parent().unwrap(),
+            p.file_name().unwrap(),
+            &any(id_of(p)),
+            &Watch::default(),
+        )
     }
 
     fn setup() -> (tempfile::TempDir, PathBuf, PathBuf) {
@@ -668,7 +673,8 @@ pub(crate) mod tests {
         fs::rename(&victim, root.join("moved")).unwrap();
         fs::create_dir(&victim).unwrap();
         fs::write(victim.join("new"), "new").unwrap();
-        let e = remove_checked(&root, OsStr::new("victim"), &any(expect), &Watch::default()).unwrap_err();
+        let e = remove_checked(&root, OsStr::new("victim"), &any(expect), &Watch::default())
+            .unwrap_err();
         assert!(e.message.contains("changed") && !e.denied, "{e}");
         assert!(victim.join("new").exists());
         assert!(root.join("moved/top").exists());
@@ -683,7 +689,9 @@ pub(crate) mod tests {
         fs::remove_file(root.join("thing")).unwrap();
         fs::create_dir(root.join("thing")).unwrap();
         fs::write(root.join("thing/x"), "x").unwrap();
-        assert!(remove_checked(&root, OsStr::new("thing"), &any(expect), &Watch::default()).is_err());
+        assert!(
+            remove_checked(&root, OsStr::new("thing"), &any(expect), &Watch::default()).is_err()
+        );
         assert!(root.join("thing/x").exists());
     }
 
@@ -694,7 +702,9 @@ pub(crate) mod tests {
         let root = d.path().canonicalize().unwrap();
         fs::rename(&victim, root.join("moved")).unwrap();
         symlink(&outside, &victim).unwrap();
-        assert!(remove_checked(&root, OsStr::new("victim"), &any(expect), &Watch::default()).is_err());
+        assert!(
+            remove_checked(&root, OsStr::new("victim"), &any(expect), &Watch::default()).is_err()
+        );
         outside_intact(&outside);
     }
 

@@ -17,8 +17,12 @@ pub(crate) fn review_bar(app: &App) -> Element<'_, Message> {
             .spacing(sp.space_s)
             .align_y(Alignment::Center)
             .push(
-                text::heading(format!("{} selected · {}", items(count), format_size(total)))
-                    .width(Length::Fill),
+                text::heading(format!(
+                    "{} selected · {}",
+                    items(count),
+                    format_size(total)
+                ))
+                .width(Length::Fill),
             )
             .push(button::text("Clear").on_press(Message::ClearMarks))
             // Removing while the scan runs would leave its totals wrong.

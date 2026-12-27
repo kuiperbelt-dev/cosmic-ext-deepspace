@@ -49,7 +49,9 @@ pub fn app_data(path: &Path, home: &Path) -> bool {
     };
     let mut parts = below.components().map(|c| c.as_os_str());
     let first = parts.next();
-    [".config", ".local", ".var"].iter().any(|d| first == Some(d.as_ref()))
+    [".config", ".local", ".var"]
+        .iter()
+        .any(|d| first == Some(d.as_ref()))
         && !parts.any(|p| p == "cache" || p == "Trash")
 }
 
@@ -389,7 +391,13 @@ mod tests {
     #[test]
     fn app_settings_are_told_from_caches_and_the_trash() {
         let held = |p: &str| app_data(Path::new(p), Path::new("/home/alex"));
-        for p in [".config", ".local", ".var", ".local/share/app/data.bin", ".var/app/x/data"] {
+        for p in [
+            ".config",
+            ".local",
+            ".var",
+            ".local/share/app/data.bin",
+            ".var/app/x/data",
+        ] {
             assert!(held(&format!("/home/alex/{p}")), "{p}");
         }
         for p in [

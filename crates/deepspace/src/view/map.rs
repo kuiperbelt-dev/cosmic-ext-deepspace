@@ -14,7 +14,10 @@ pub(crate) fn browse(app: &App) -> Element<'_, Message> {
                 };
                 let top = row::with_capacity(2)
                     .align_y(Alignment::Center)
-                    .push(container(crumbs(app, size.width - beside - BESIDE_CRUMBS)).width(Length::Fill))
+                    .push(
+                        container(crumbs(app, size.width - beside - BESIDE_CRUMBS))
+                            .width(Length::Fill),
+                    )
                     .push(chart_switch(app));
                 if size.width >= SIDE_BY_SIDE {
                     let chart = column::with_capacity(2).push(top).push(chart(app));
@@ -447,9 +450,8 @@ pub(crate) fn status(app: &App) -> Element<'_, Message> {
         r = r.push(widget::space::horizontal().width(Length::Fill));
     }
     // Size on disk is the usual one; only the other is worth saying.
-    let r = r.push_maybe(
-        (app.browse.mode == Mode::Content).then(|| text::caption("Content sizes")),
-    );
+    let r =
+        r.push_maybe((app.browse.mode == Mode::Content).then(|| text::caption("Content sizes")));
     match bar {
         Some(bar) => column::with_capacity(2)
             .spacing(sp.space_xxs)
