@@ -1,5 +1,10 @@
 # Deepspace changelog
 
+## 0.1.4 (2026-12-27)
+
+- Duplicates no longer looks in the Trash. Before, it could keep an older copy there and mark your only other copy for deletion.
+- When every copy of a file was picked before the search, one is unpicked, and the app says so.
+
 ## 0.1.3 (2026-12-25)
 
 - Keeps running when its log cannot be written.

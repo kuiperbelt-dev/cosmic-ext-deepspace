@@ -357,4 +357,61 @@ mod tests {
         let _ = app.update(Message::Restored(app.scan_id, vec![(id, path, Ok(()))]));
         assert!(walk.tree().is_live(id));
     }
+
+    /// Two copies of one file, one of them in a folder: the last one is not
+    /// ticked in any way a person can ask for it, and the app says why.
+    #[test]
+    fn the_last_copy_is_not_ticked_and_the_app_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("a")).unwrap();
+        std::fs::write(dir.path().join("a/f"), "same").unwrap();
+        std::fs::write(dir.path().join("g"), "same").unwrap();
+        let mut app = App::init(Core::default(), Flags { path: None }).0;
+        let walk = Walk::start(dir.path(), WalkOptions::default()).unwrap();
+        while !walk.progress().done {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let walk = Arc::new(walk);
+        app.browse.refresh(&walk.tree());
+        app.walk = Some(walk.clone());
+        let id = |name: &str| walk.tree().find(&dir.path().join(name)).unwrap();
+        let (folder, inside, other) = (id("a"), id("a/f"), id("g"));
+        let search = || {
+            let files = scanner::dupes::candidates(&walk.tree(), 1, dir.path());
+            let search = scanner::Dupes::start(files);
+            while !search.progress().done {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let mut ready = crate::dupes::ready(&walk.tree(), search.take_found().unwrap(), 1);
+            ready.targets.clear();
+            ready
+        };
+        let generation = app.dupes.generation;
+        let _ = app.update(Message::DupesReady(generation, search()));
+        let _ = app.update(Message::Mark(other));
+        assert!(app.marks.has(other) && app.note.is_none());
+        for (name, ask) in [
+            ("a tick", Message::Mark(inside)),
+            ("its folder", Message::Mark(folder)),
+            ("Pick all", Message::MarkAll(vec![inside])),
+        ] {
+            app.note = None;
+            let _ = app.update(ask);
+            assert_eq!(app.marks.ids(), [other], "{name}");
+            assert!(app.note.take().unwrap().starts_with("One copy"), "{name}");
+        }
+        app.select(inside);
+        let _ = app.update(Message::Key(Shortcut::Mark));
+        assert_eq!(app.marks.ids(), [other], "the key");
+        assert!(app.note.take().is_some());
+
+        // Both ticked before there was a search to say that they are copies.
+        app.dupes.reset();
+        let _ = app.update(Message::Mark(folder));
+        assert_eq!(app.marks.ids().len(), 2);
+        let generation = app.dupes.generation;
+        let _ = app.update(Message::DupesReady(generation, search()));
+        assert_eq!(app.marks.ids().len(), 1);
+        assert!(app.note.unwrap().contains("no longer picked"));
+    }
 }

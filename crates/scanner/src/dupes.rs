@@ -9,12 +9,14 @@
 //! vanish, change size or cannot be read.
 
 use crate::event::NodeKind;
+use crate::remove::in_trash;
 use crate::tree::{NodeId, Tree, ROOT};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -74,15 +76,26 @@ pub struct Progress {
 }
 
 /// Live files of at least `min_size` (apparent) that share their size with
-/// another one: the only files that can have a duplicate.
-pub fn candidates(tree: &Tree, min_size: u64) -> Vec<Candidate> {
+/// another one: the only files that can have a duplicate. Nothing in a Trash
+/// is among them: a copy there goes when the Trash is emptied, so it must
+/// never be the one that is kept. `home` is the user's home folder.
+pub fn candidates(tree: &Tree, min_size: u64, home: &Path) -> Vec<Candidate> {
     let min_size = min_size.max(1);
     let mut by_size: HashMap<u64, Vec<NodeId>> = HashMap::new();
     let mut dirs = vec![ROOT];
+    dirs.retain(|&d| !in_trash(&tree.path(d), home));
     while let Some(dir) = dirs.pop() {
         for id in tree.children(dir) {
             match tree.kind(id) {
-                NodeKind::Dir => dirs.push(id),
+                NodeKind::Dir => {
+                    // Every Trash folder has one of these names; a path is
+                    // only put together for them.
+                    let name = tree.name(id).as_bytes();
+                    let maybe = name == b"Trash" || name.starts_with(b".Trash");
+                    if !(maybe && in_trash(&tree.path(id), home)) {
+                        dirs.push(id);
+                    }
+                }
                 NodeKind::File => {
                     let size = tree.size(id, crate::SizeMode::Apparent);
                     if size >= min_size {
@@ -471,7 +484,6 @@ fn flatten(groups: &[Vec<Item>]) -> Vec<Item> {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
-    use std::path::Path;
     use std::time::{Duration, Instant};
 
     fn file(dir: &Path, name: &str, data: &[u8]) -> Candidate {
@@ -753,7 +765,7 @@ mod tests {
             l.push(OsStr::new(name), e(kind, size));
         }
         t.add_listing(ROOT, &l).unwrap();
-        let got: Vec<String> = candidates(&t, DEFAULT_MIN_SIZE)
+        let got: Vec<String> = candidates(&t, DEFAULT_MIN_SIZE, Path::new("/home/u"))
             .iter()
             .map(|c| c.path.display().to_string())
             .collect();

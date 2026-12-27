@@ -519,8 +519,11 @@ impl App {
         }
         self.dupes.begin(&mut self.marks);
         let (generation, min_size) = (self.dupes.generation, self.dupes.min_size);
+        let home = self.home.clone();
         Task::perform(
-            lists::with_tree(walk, move |t| scanner::dupes::candidates(t, min_size)),
+            lists::with_tree(walk, move |t| {
+                scanner::dupes::candidates(t, min_size, &home)
+            }),
             move |files| cosmic::Action::App(Message::DupesCandidates(generation, files)),
         )
     }
@@ -554,6 +557,16 @@ impl App {
             return;
         };
         let tree = walk.tree();
+        let freed = self.dupes.free_last_copies(&tree, &mut self.marks);
+        if let Some(&first) = freed.first() {
+            let name = tree.name(first).to_string_lossy();
+            self.note = Some(match freed.len() - 1 {
+                0 => format!("One copy of each duplicate stays, so {name} is no longer picked."),
+                more => format!(
+                    "One copy of each duplicate stays, so {name} and {more} more are no longer picked."
+                ),
+            });
+        }
         for p in self.dupes.premark(&tree, &mut self.marks, picks) {
             self.targets.insert(p.id, p.target);
         }

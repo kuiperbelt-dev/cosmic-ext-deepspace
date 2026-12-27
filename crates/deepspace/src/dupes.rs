@@ -325,6 +325,24 @@ impl State {
         self.stale = true;
     }
 
+    /// Unmarks what covers the oldest copy of each group that has every copy
+    /// marked, as when they were all ticked before the search. Returns what
+    /// was unmarked.
+    pub fn free_last_copies(&mut self, tree: &Tree, marks: &mut Marks) -> Vec<NodeId> {
+        let mut freed = Vec::new();
+        for g in &self.groups {
+            let live = self.live_rows(tree, g);
+            if live.len() < 2 || !live.iter().all(|c| marks.covers(tree, c.id)) {
+                continue;
+            }
+            for id in tree.ancestors(live[0].id).filter(|&a| marks.has(a)) {
+                freed.push(id);
+            }
+            freed.iter().for_each(|&id| marks.remove(id));
+        }
+        freed
+    }
+
     /// Marks every pre-picked copy the user has not ruled out and returns
     /// the ones that were marked. A copy stays unmarked when marking it
     /// would leave its group with nothing unmarked.
@@ -592,6 +610,23 @@ mod tests {
         // y would then hold the last copy of both.
         assert!(s.blocked(&t, &marks, 2));
         assert!(s.blocked(&t, &marks, ROOT));
+    }
+
+    #[test]
+    fn a_search_leaves_no_group_with_every_copy_ticked() {
+        // Both copies of the first group by hand; the second group through
+        // the folder y and a tick.
+        for (ticks, freed, left) in [
+            (vec![3, 5], vec![3], vec![5]),
+            (vec![4, 2], vec![4], vec![2]),
+            (vec![4, 5], vec![], vec![4, 5]),
+        ] {
+            let (t, mut s) = setup();
+            let mut marks = Marks::default();
+            ticks.iter().for_each(|&id| marks.add(&t, id));
+            assert_eq!(s.free_last_copies(&t, &mut marks), freed, "{ticks:?}");
+            assert_eq!(marks.ids(), left, "{ticks:?}");
+        }
     }
 
     #[test]
