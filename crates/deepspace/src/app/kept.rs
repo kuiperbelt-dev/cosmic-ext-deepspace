@@ -3,7 +3,7 @@
 //! longer matches is dropped from the selection.
 
 use super::{current_target, App};
-use crate::dupes::{Guard, GroupGuard, Guards};
+use crate::dupes::{GroupGuard, Guard, Guards};
 use scanner::{NodeId, NodeKind, SizeMode, Target, Tree};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashSet;
@@ -90,7 +90,11 @@ impl App {
             })
             .collect();
         let new: HashSet<PathBuf> = kept.iter().map(|k| k.target.path.clone()).collect();
-        kept.extend(waiting.into_iter().filter(|k| !new.contains(&k.target.path)));
+        kept.extend(
+            waiting
+                .into_iter()
+                .filter(|k| !new.contains(&k.target.path)),
+        );
         kept.retain(|k| k.target.path.starts_with(root));
         kept
     }
@@ -146,7 +150,12 @@ impl App {
 
 /// What to say about picks that did not come through a new scan.
 fn dropped_line(changed: &[PathBuf], alone: &[PathBuf]) -> Option<String> {
-    let name = |p: &PathBuf| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let name = |p: &PathBuf| {
+        p.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
     match (changed, alone) {
         ([], []) => None,
         ([one], []) => Some(format!("{} changed and is no longer selected.", name(one))),
@@ -239,11 +248,7 @@ pub(super) mod tests {
             let inside = dir.path().join(name).join("sub");
             std::fs::create_dir_all(&inside).unwrap();
             std::fs::write(inside.join("a"), "a").unwrap();
-            for p in [
-                inside.join("a"),
-                inside.clone(),
-                dir.path().join(name),
-            ] {
+            for p in [inside.join("a"), inside.clone(), dir.path().join(name)] {
                 age(&p);
             }
         }

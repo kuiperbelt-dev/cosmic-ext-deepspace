@@ -487,11 +487,17 @@ fn remove_unless(
         .flatten();
     let emptied = how == Removal::Permanent && is_trash_folder(&real, home);
     let left = match emptied {
-        true => entries(&real).len() + std::fs::read_dir(real.join("expunged")).map_or(0, Iterator::count),
+        true => {
+            entries(&real).len()
+                + std::fs::read_dir(real.join("expunged")).map_or(0, Iterator::count)
+        }
         false => 0,
     };
     Ok(Removed {
-        left: left as u64, freed, held })
+        left: left as u64,
+        freed,
+        held,
+    })
 }
 
 /// The user's data folder, which holds the home Trash.
@@ -662,9 +668,14 @@ mod tests {
         let mounts = MountTable::from_mountinfo("");
         fs::create_dir(root.join(".Trash-7/info")).unwrap();
         fs::write(root.join(".Trash-7/info/keep.trashinfo"), "1").unwrap();
-        assert_eq!(trash_content(&target), Err("its files folder is a link, so nothing was deleted"));
+        assert_eq!(
+            trash_content(&target),
+            Err("its files folder is a link, so nothing was deleted")
+        );
         let e = remove_with(&target, Removal::Permanent, &home, &mounts, |_| Ok(())).unwrap_err();
-        assert!(e.message.ends_with("its files folder is a link, so nothing was deleted"));
+        assert!(e
+            .message
+            .ends_with("its files folder is a link, so nothing was deleted"));
         assert!(root.join("elsewhere/keep").exists());
         assert!(root.join(".Trash-7/info/keep.trashinfo").exists());
     }

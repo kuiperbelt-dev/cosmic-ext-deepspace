@@ -441,7 +441,7 @@ fn to_delete(
                 return true;
             };
             let held = CString::new(stem).ok().zip(files.as_ref());
-            !held.is_some_and(|(stem, files)| stat_at(files.as_raw_fd(), &stem).is_ok())
+            held.is_none_or(|(stem, files)| stat_at(files.as_raw_fd(), &stem).is_err())
         })
         .collect())
 }

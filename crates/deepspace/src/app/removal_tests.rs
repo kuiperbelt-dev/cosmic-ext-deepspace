@@ -7,13 +7,16 @@ use crate::review::Stage;
 use cosmic::Application;
 use scanner::{Removal, SizeMode, ROOT};
 use std::fs;
-use std::path::{Path, PathBuf};
 use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 
 /// Does the removals the review asks for, as the worker does.
 pub(super) fn remove(app: &mut App) {
     let review = app.review.as_ref().unwrap();
-    let targets: Vec<_> = review.acting(review.how).map(|i| i.target.clone()).collect();
+    let targets: Vec<_> = review
+        .acting(review.how)
+        .map(|i| i.target.clone())
+        .collect();
     for target in targets {
         let how = app.review.as_ref().unwrap().how;
         let done = scanner::remove_watched(&target, how, &app.home, &app.watch);
@@ -53,7 +56,10 @@ fn what_is_left_of_a_half_deleted_folder_is_what_the_app_counts() {
     assert!(said.starts_with("2 files deleted, "), "{said}");
     assert!(said.ends_with(" freed"), "{said}");
     assert_eq!(review.kept_text().as_deref(), Some("The rest was kept"));
-    assert!(before - size(&app) >= 20_000, "the two files left the total");
+    assert!(
+        before - size(&app) >= 20_000,
+        "the two files left the total"
+    );
     let tree = app.walk.as_ref().unwrap().tree();
     assert_eq!(tree.find(&big.join("open/0")), None);
     assert!(tree.find(&big.join("locked/0")).is_some());
@@ -64,7 +70,10 @@ fn count(app: &mut App) {
     let review = app.review.as_ref().unwrap();
     assert_eq!(review.stage, Stage::Counting);
     let trashes: Vec<_> = review.chosen().map(|i| i.target.clone()).collect();
-    let _ = app.update(Message::TrashCounted(app.count_number, after::count(&trashes)));
+    let _ = app.update(Message::TrashCounted(
+        app.count_number,
+        after::count(&trashes),
+    ));
 }
 
 /// A Trash of this disk in `root`, holding `names`.
@@ -104,7 +113,10 @@ fn emptying_the_trash_asks_about_what_is_in_it_now_and_deletes_only_that() {
     assert!(!trash.join("files/a").exists() && !trash.join("files/b").exists());
     let review = app.review.as_ref().expect("the dialog stays to say so");
     let said = review.removed_text().unwrap();
-    assert!(said.starts_with("2 items deleted from the Trash, "), "{said}");
+    assert!(
+        said.starts_with("2 items deleted from the Trash, "),
+        "{said}"
+    );
     assert_eq!(review.kept_text().as_deref(), Some("1 new item was kept"));
 }
 

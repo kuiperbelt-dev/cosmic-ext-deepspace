@@ -984,7 +984,12 @@ mod tests {
         assert_eq!(error, None);
         assert_eq!(answers.len(), 1);
         assert_eq!(answers[0].0, dir.path().join("b"));
-        assert!(answers[0].1.as_ref().unwrap_err().message.contains("left alone"));
+        assert!(answers[0]
+            .1
+            .as_ref()
+            .unwrap_err()
+            .message
+            .contains("left alone"));
     }
 
     #[test]

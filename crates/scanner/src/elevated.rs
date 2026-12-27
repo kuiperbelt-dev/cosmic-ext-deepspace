@@ -170,9 +170,15 @@ mod tests {
 
         assert_eq!(got.len(), 4);
         assert_eq!(got[0], (root.join("a"), Ok(folders)));
-        assert!(got[1].1.as_ref().is_err_and(|e| e.message.contains("changed")));
+        assert!(got[1]
+            .1
+            .as_ref()
+            .is_err_and(|e| e.message.contains("changed")));
         assert!(got[2].1.is_err(), "the home folder is never removed");
-        assert!(got[3].1.as_ref().is_err_and(|e| e.message.contains("changed")));
+        assert!(got[3]
+            .1
+            .as_ref()
+            .is_err_and(|e| e.message.contains("changed")));
         assert!(root.join("c").exists());
         assert!(!root.join("a").exists());
         assert_eq!(fs::read_to_string(root.join("b")).unwrap(), "new");
