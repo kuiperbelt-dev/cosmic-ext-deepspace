@@ -443,6 +443,8 @@ pub fn build(
 
 /// Most folders on the What grew page.
 pub const GREW_LIMIT: usize = 200;
+/// What grew leaves out folders that changed by less than this.
+pub const GREW_MIN_CHANGE: u64 = 10_000_000;
 
 /// How this scan compares with the last complete scan of the same folder.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -468,7 +470,12 @@ pub fn grew(tree: &Tree, dir: &Path, now: u64) -> Grew {
         .map(|e| format!("This scan was not kept for next time: {e}"));
     Grew {
         since: old.as_ref().map(|s| s.time),
-        changes: old.map_or_else(Vec::new, |o| scanner::changes(&o, &new, GREW_LIMIT)),
+        // The changes come largest first, so the limit cuts nothing this keeps.
+        changes: old.map_or_else(Vec::new, |o| {
+            let mut all = scanner::changes(&o, &new, GREW_LIMIT);
+            all.retain(|c| c.after.abs_diff(c.before) >= GREW_MIN_CHANGE);
+            all
+        }),
         error,
     }
 }
@@ -543,6 +550,16 @@ mod tests {
         );
     }
     use std::ffi::OsStr;
+
+    #[test]
+    fn a_change_under_ten_megabytes_is_not_listed() {
+        for (change, listed) in [(9_999_999, 0), (10_000_000, 1)] {
+            let dir = tempfile::tempdir().unwrap();
+            grew(&tree_with(20_000_000), dir.path(), 100);
+            let second = grew(&tree_with(20_000_000 + change), dir.path(), 200);
+            assert_eq!(second.changes.len(), listed, "{change}");
+        }
+    }
 
     /// 350 big documents plus five small videos, two of them old. Documents
     /// are `d<i>.txt` of `1 MiB + i` bytes, so the videos rank below all of them.

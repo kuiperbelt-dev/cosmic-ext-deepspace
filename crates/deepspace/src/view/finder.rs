@@ -584,7 +584,7 @@ pub(crate) fn grew(app: &App) -> Element<'_, Message> {
     } else if g.changes.is_empty() {
         col = col.push(nothing(
             "go-up-symbolic",
-            "No folder of 10 MB or more changed size",
+            "No folder grew or shrank by 10 MB or more",
         ));
     } else if !g.changes.is_empty() {
         col = col.push(widget::scrollable(list).height(Length::Fill));

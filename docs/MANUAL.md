@@ -181,7 +181,7 @@ Selected copies count like any other item. Nothing happens to them until you [re
 ## What grew
 
 After a complete scan Deepspace keeps the size of each folder of 10 MB or more. The next time you scan the
-same folder, this page lists up to 200 folders that grew or shrank since then, by size on disk. Where one folder
+same folder, this page lists up to 200 folders that grew or shrank by 10 MB or more since then, by size on disk. Where one folder
 inside accounts for at least 90% of a change, the outer folder is left out. Click a row to open that folder, if it
 is still there.
 

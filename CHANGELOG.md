@@ -18,6 +18,7 @@
 - Empty Trash asks about what is in the Trash now, and deletes only that.
 - "Trash emptied" is only said when it is; otherwise the dialog says what was left and why.
 - On the Trash list the keys no longer select the whole Trash.
+- What grew leaves out changes under 10 MB.
 - A file with several names is counted once, always under the same one, and the lists say so.
 - Deleting one name of such a file keeps its size in the totals, and Duplicates no longer says such a copy frees space.
 - The message after deleting no longer covers the selection bar.
