@@ -30,4 +30,17 @@ pub mod treemap_view;
 pub mod view;
 
 pub const APP_NAME: &str = "Deepspace";
-pub const APP_ID: &str = "io.github.prestonbrown.cosmic-ext-deepspace";
+pub const APP_ID: &str = "dev.kuiperbelt.Deepspace";
+/// The ID of earlier versions.
+pub const OLD_APP_ID: &str = "io.github.prestonbrown.cosmic-ext-deepspace";
+
+/// A user's "open folders with Deepspace" choice names the app by its ID.
+/// Called first at each start.
+pub fn keep_default_app() {
+    let Some(config) = cosmic_ext_new_id::xdg("XDG_CONFIG_HOME", ".config") else {
+        return;
+    };
+    if let Err(e) = cosmic_ext_new_id::rename_default_app(&config, OLD_APP_ID, APP_ID) {
+        say!("{} default app not taken over: {}", app::clock(), e.kind());
+    }
+}

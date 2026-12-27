@@ -8,7 +8,7 @@ use cosmic::widget::settings;
 use cosmic_ext_parts::drawer;
 use cosmic_ext_parts::feedback::feedback_link;
 
-const REPOSITORY: &str = "https://github.com/prestonbrown/cosmic-ext-deepspace";
+const REPOSITORY: &str = "https://github.com/kuiperbelt-dev/cosmic-ext-deepspace";
 
 pub(crate) fn info() -> About {
     About::default()

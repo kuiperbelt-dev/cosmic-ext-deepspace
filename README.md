@@ -19,7 +19,7 @@ The [manual](docs/MANUAL.md) explains each task, including exactly what each cle
 ## Install
 
 On Ubuntu 24.04, Debian 13 or another system that uses .deb packages, download the `.deb` from the
-[releases page](https://github.com/prestonbrown/cosmic-ext-deepspace/releases) and install it:
+[releases page](https://github.com/kuiperbelt-dev/cosmic-ext-deepspace/releases) and install it:
 
 ```sh
 sudo apt install ./cosmic-ext-deepspace_0.1.5_amd64.deb
@@ -62,7 +62,7 @@ You need a Rust toolchain that supports edition 2024, `just`, `pkg-config`, `lib
 `libwayland-dev`.
 
 ```sh
-git clone https://github.com/prestonbrown/cosmic-ext-deepspace
+git clone https://github.com/kuiperbelt-dev/cosmic-ext-deepspace
 cd cosmic-ext-deepspace
 just                                      # release build
 target/release/cosmic-ext-deepspace       # run it

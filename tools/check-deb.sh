@@ -35,18 +35,19 @@ echo "conffiles: $(tr "\n" " " < /tmp/conffiles)"
 for f in /usr/bin/cosmic-ext-deepspace \
     /usr/libexec/cosmic-ext-deepspace/dspace-scan \
     /usr/libexec/cosmic-ext-deepspace/dspace-remove \
+    /usr/share/applications/dev.kuiperbelt.Deepspace.desktop \
     /usr/share/applications/io.github.prestonbrown.cosmic-ext-deepspace.desktop \
-    /usr/share/icons/hicolor/scalable/apps/io.github.prestonbrown.cosmic-ext-deepspace.svg \
-    /usr/share/icons/hicolor/symbolic/apps/io.github.prestonbrown.cosmic-ext-deepspace-symbolic.svg \
-    /usr/share/metainfo/io.github.prestonbrown.cosmic-ext-deepspace.metainfo.xml \
-    /usr/share/polkit-1/actions/io.github.prestonbrown.cosmic-ext-deepspace.policy \
+    /usr/share/icons/hicolor/scalable/apps/dev.kuiperbelt.Deepspace.svg \
+    /usr/share/icons/hicolor/symbolic/apps/dev.kuiperbelt.Deepspace-symbolic.svg \
+    /usr/share/metainfo/dev.kuiperbelt.Deepspace.metainfo.xml \
+    /usr/share/polkit-1/actions/dev.kuiperbelt.Deepspace.policy \
     /usr/share/doc/cosmic-ext-deepspace/copyright; do
     test -e "$f" || { echo "missing $f"; exit 1; }
 done
 # The helpers are what pkexec runs, so they must be where the policy says and executable.
 for h in dspace-scan dspace-remove; do
     test -x /usr/libexec/cosmic-ext-deepspace/$h || { echo "not executable: $h"; exit 1; }
-    grep -q "/usr/libexec/cosmic-ext-deepspace/$h" /usr/share/polkit-1/actions/io.github.prestonbrown.cosmic-ext-deepspace.policy \
+    grep -q "/usr/libexec/cosmic-ext-deepspace/$h" /usr/share/polkit-1/actions/dev.kuiperbelt.Deepspace.policy \
         || { echo "policy does not name $h"; exit 1; }
 done
 /usr/libexec/cosmic-ext-deepspace/dspace-scan --version
