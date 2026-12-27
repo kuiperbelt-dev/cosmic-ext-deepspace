@@ -552,7 +552,7 @@ pub fn ages(lists: &Lists, filter: Option<Filter>) -> PageChart {
     PageChart {
         bars,
         style: Style::Columns,
-        hint: "Files over 10 MiB by time since they changed. Press a column to filter.".into(),
+        hint: "Files over 10 MB by time since they changed. Press a column to filter.".into(),
     }
 }
 

@@ -11,10 +11,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 /// Smallest file sizes the page offers.
 pub const MIN_SIZES: [(u64, &str); 4] = [
-    (100 * 1024, "100 KiB"),
-    (dupes::DEFAULT_MIN_SIZE, "1 MiB"),
-    (10 * 1024 * 1024, "10 MiB"),
-    (100 * 1024 * 1024, "100 MiB"),
+    (100_000, "100 KB"),
+    (dupes::DEFAULT_MIN_SIZE, "1 MB"),
+    (10_000_000, "10 MB"),
+    (100_000_000, "100 MB"),
 ];
 
 /// Most groups listed; the rest are counted in a summary line.

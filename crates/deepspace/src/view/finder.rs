@@ -22,7 +22,7 @@ pub(crate) fn finder(app: &App, page: Page, size: cosmic::iced::Size) -> Element
         Page::Largest => ("Largest files".into(), None, &lists.largest),
         Page::Old => (
             "Old files".into(),
-            Some("Over 10 MiB, unchanged for a year"),
+            Some("Over 10 MB, unchanged for a year"),
             &lists.old,
         ),
         Page::Search => (format!("Names with “{}”", app.query), None, &app.found),
@@ -578,7 +578,7 @@ pub(crate) fn grew(app: &App, size: cosmic::iced::Size) -> Element<'_, Message> 
     } else if g.changes.is_empty() {
         col = col.push(nothing(
             "go-up-symbolic",
-            "No folder of 10 MiB or more changed size",
+            "No folder of 10 MB or more changed size",
         ));
     } else if !g.changes.is_empty() {
         if room_for_chart(size) {

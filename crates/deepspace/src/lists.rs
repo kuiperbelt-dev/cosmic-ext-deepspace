@@ -15,7 +15,7 @@ use std::sync::Arc;
 /// Most rows on one finder page.
 pub const LIMIT: usize = 300;
 /// Old files: unchanged for a year and at least this big.
-pub const OLD_MIN_SIZE: u64 = 10 * 1024 * 1024;
+pub const OLD_MIN_SIZE: u64 = 10_000_000;
 const YEAR: u64 = 365 * 86_400;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -63,17 +63,24 @@ impl Filter {
 /// Smallest sizes the filter bar offers; 0 is "Any".
 pub const MIN_SIZES: [(u64, &str); 5] = [
     (0, "Any size"),
-    (1 << 20, "1 MiB"),
-    (10 << 20, "10 MiB"),
-    (100 << 20, "100 MiB"),
-    (1 << 30, "1 GiB"),
+    (1_000_000, "1 MB"),
+    (10_000_000, "10 MB"),
+    (100_000_000, "100 MB"),
+    (1_000_000_000, "1 GB"),
 ];
 
-/// Smallest sizes the Old page offers: "Any" names its 10 MiB floor and
+/// A saved smallest size in binary units, as the choice that replaced it.
+fn offered(saved: u64) -> u64 {
+    const BINARY: [u64; 4] = [1 << 20, 10 << 20, 100 << 20, 1 << 30];
+    let at = BINARY.iter().position(|&b| b == saved);
+    at.map_or(saved, |i| MIN_SIZES[i + 1].0)
+}
+
+/// Smallest sizes the Old page offers: "Any" names its 10 MB floor and
 /// smaller choices are left out.
 pub static OLD_SIZES: std::sync::LazyLock<Vec<(u64, &'static str)>> =
     std::sync::LazyLock::new(|| {
-        std::iter::once((0, "10 MiB and up"))
+        std::iter::once((0, "10 MB and up"))
             .chain(MIN_SIZES.iter().copied().filter(|&(n, _)| n > OLD_MIN_SIZE))
             .collect()
     });
@@ -113,10 +120,11 @@ impl ListFilter {
     /// The filter saved for `page`. Anything the page's filter bar does not
     /// offer reads as "any".
     pub fn restore(page: Page, saved: &SavedFilter) -> ListFilter {
+        let min_size = offered(saved.min_size);
         let size_ok = if page == Page::Old {
-            OLD_SIZES.iter().any(|&(n, _)| n == saved.min_size)
+            OLD_SIZES.iter().any(|&(n, _)| n == min_size)
         } else {
-            MIN_SIZES.iter().any(|&(n, _)| n == saved.min_size)
+            MIN_SIZES.iter().any(|&(n, _)| n == min_size)
         };
         let age_ok = match (page, saved.age) {
             (_, AgeSel::Any) => true,
@@ -129,7 +137,7 @@ impl ListFilter {
                 .category
                 .as_deref()
                 .and_then(|n| Category::ALL.into_iter().find(|c| format!("{c:?}") == n)),
-            min_size: if size_ok { saved.min_size } else { 0 },
+            min_size: if size_ok { min_size } else { 0 },
             age: if age_ok { saved.age } else { AgeSel::Any },
         }
     }
@@ -557,6 +565,18 @@ mod tests {
     }
     const MIB: u64 = 1 << 20;
 
+    #[test]
+    fn a_smallest_size_saved_in_binary_units_stays_chosen() {
+        let saved = SavedFilter {
+            min_size: 100 << 20,
+            ..Default::default()
+        };
+        assert_eq!(
+            ListFilter::restore(Page::Largest, &saved).min_size,
+            100_000_000
+        );
+    }
+
     fn names(rows: &[FileRow]) -> Vec<&str> {
         rows.iter().map(|r| r.name.as_str()).collect()
     }
@@ -606,7 +626,7 @@ mod tests {
             min_size: MIN_SIZES[3].0,
             ..Default::default()
         };
-        assert_eq!(big.rule(0, true).min_size, 100 * MIB);
+        assert_eq!(big.rule(0, true).min_size, 100_000_000);
         let recent = ListFilter {
             age: AgeSel::Over(86_400),
             ..Default::default()

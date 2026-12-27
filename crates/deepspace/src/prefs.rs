@@ -187,9 +187,9 @@ mod tests {
             let mut filters = PageFilters::default();
             filters.edit(Page::Largest, |f| {
                 f.category = Some(Category::Video);
-                f.min_size = 100 << 20;
+                f.min_size = 100_000_000;
             });
-            filters.edit(Page::Old, |f| f.min_size = 1 << 30);
+            filters.edit(Page::Old, |f| f.min_size = 1_000_000_000);
             save(
                 &Prefs {
                     filters: filters.saved(),
@@ -200,8 +200,8 @@ mod tests {
             .unwrap();
             let back = PageFilters::restored(&load().filters);
             assert_eq!(back.get(Page::Largest).category, Some(Category::Video));
-            assert_eq!(back.get(Page::Largest).min_size, 100 << 20);
-            assert_eq!(back.get(Page::Old).min_size, 1 << 30);
+            assert_eq!(back.get(Page::Largest).min_size, 100_000_000);
+            assert_eq!(back.get(Page::Old).min_size, 1_000_000_000);
             assert_eq!(back.get(Page::Old).category, None);
             assert!(back.get(Page::Search).is_any());
         });
@@ -217,14 +217,14 @@ mod tests {
         for page in [Page::Largest, Page::Old, Page::Search] {
             assert!(ListFilter::restore(page, &odd).is_any(), "{page:?}");
         }
-        // 1 MiB is offered on Largest but not on Old, which starts at 10 MiB.
+        // 1 MB is offered on Largest but not on Old, which starts at 10 MB.
         let one_mib = SavedFilter {
-            min_size: 1 << 20,
+            min_size: 1_000_000,
             ..Default::default()
         };
         assert_eq!(
             ListFilter::restore(Page::Largest, &one_mib).min_size,
-            1 << 20
+            1_000_000
         );
         assert_eq!(ListFilter::restore(Page::Old, &one_mib).min_size, 0);
     }

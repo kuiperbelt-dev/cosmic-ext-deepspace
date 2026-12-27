@@ -506,6 +506,6 @@ mod tests {
         let generation = app.dupes.generation;
         let _ = app.update(Message::DupesReady(generation, search()));
         assert_eq!(app.marks.ids().len(), 1);
-        assert!(app.note.unwrap().contains("no longer picked"));
+        assert!(app.note.unwrap().contains("no longer selected"));
     }
 }

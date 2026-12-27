@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 /// Smallest file the finder offers by default.
-pub const DEFAULT_MIN_SIZE: u64 = 1024 * 1024;
+pub const DEFAULT_MIN_SIZE: u64 = 1_000_000;
 /// How much of each end of a file the first hash reads.
 const EDGE: u64 = 64 * 1024;
 const BUF: usize = 256 * 1024;

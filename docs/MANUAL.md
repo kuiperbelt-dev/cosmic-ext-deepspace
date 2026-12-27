@@ -136,7 +136,7 @@ system:
 
 ![The largest files, with a chart of their types](images/largest.png)
 
-**Largest files** lists the 300 biggest files in the scan. **Old files** lists files of at least 10 MiB that
+**Largest files** lists the 300 biggest files in the scan. **Old files** lists files of at least 10 MB that
 have not changed for a year, also up to 300. Each page has a chart, of file types or of ages; click a bar to narrow the list,
 and click it again to widen it.
 
@@ -154,7 +154,7 @@ to select it for deleting.
 ## Duplicates
 
 The Duplicates page finds files with identical content inside the scanned folder. Choose the smallest file size
-(100 KiB, 1 MiB, 10 MiB or 100 MiB; 1 MiB to start with) and press **Find duplicates**.
+(100 KB, 1 MB, 10 MB or 100 MB; 1 MB to start with) and press **Find duplicates**.
 
 ![Groups of identical files, with all but the oldest copy selected](images/duplicates.png)
 
@@ -177,7 +177,7 @@ Selected copies count like any other item. Nothing happens to them until you [re
 
 ## What grew
 
-After a complete scan Deepspace keeps the size of each folder of 10 MiB or more. The next time you scan the
+After a complete scan Deepspace keeps the size of each folder of 10 MB or more. The next time you scan the
 same folder, this page lists up to 200 folders that grew or shrank since then, by size on disk. Where one folder
 inside accounts for at least 90% of a change, the outer folder is left out. Click a row to open that folder, if it
 is still there.
@@ -266,7 +266,7 @@ There is no settings window. Deepspace remembers these choices:
 | Rings or treemap | Rings |
 | Type, size and age filters, for Largest files, Old files and search | None |
 
-The size switch (**Size on disk** to start with) and the smallest duplicate size (1 MiB) are not kept. The
+The size switch (**Size on disk** to start with) and the smallest duplicate size (1 MB) are not kept. The
 window follows the COSMIC theme. Chart colors are fixed.
 
 ## Keyboard reference

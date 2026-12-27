@@ -15,7 +15,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 /// Smaller folders are not stored.
-pub const MIN_FOLDER_BYTES: u64 = 10 * 1024 * 1024;
+pub const MIN_FOLDER_BYTES: u64 = 10_000_000;
 /// Snapshots kept per scanned root.
 pub const KEEP: usize = 10;
 /// A file larger than this is not ours.
