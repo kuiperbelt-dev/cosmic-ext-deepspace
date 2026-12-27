@@ -37,6 +37,7 @@
 - The Edit menu can show the open folder in Files and copy its path.
 - What grew shows its list without repeating it as bars.
 - "Choose a folder…" on the start page stays in view however many places are listed.
+- The middle of the chart always gives the folder's size.
 
 ## 0.1.3 (2026-12-25)
 

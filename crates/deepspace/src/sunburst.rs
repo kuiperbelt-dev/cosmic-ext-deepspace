@@ -128,7 +128,8 @@ impl Sunburst<'_> {
                 on,
             ));
             let size = scanner::format_size(f.size);
-            frame.fill_text(line(size, 10.0, 18.0, cosmic::font::default(), on));
+            let px = whole_size(&size, width, 18.0);
+            frame.fill_text(line(size, 10.0, px, cosmic::font::default(), on));
         }
         if self.zoom == Zoom::NONE {
             for s in &self.browse.segments {
@@ -296,6 +297,17 @@ pub(crate) fn text_width(s: &str, size: f32) -> f32 {
     arctext::clusters(s).count() as f32 * size * GLYPH
 }
 
+/// The largest font, `most` or smaller, at which `s` fits whole in `width`.
+fn whole_size(s: &str, width: f32, most: f32) -> f32 {
+    let at_most = text_width(s, most);
+    if at_most <= width {
+        most
+    } else {
+        // Just under, so that rounding can't cut the last letter.
+        (most * width / at_most * 0.99).floor()
+    }
+}
+
 /// Fewest letters a cut label keeps before its ellipsis.
 const MIN_KEPT: usize = 8;
 
@@ -451,6 +463,17 @@ pub fn opens(kind: NodeKind) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_size_in_the_middle_shrinks_rather_than_vanishing() {
+        for width in [60.0, 90.0, 200.0] {
+            let px = super::whole_size("410.1 MB", width, 18.0);
+            assert_eq!(
+                super::fit("410.1 MB", width, px).as_deref(),
+                Some("410.1 MB")
+            );
+        }
+    }
+
     use super::{fit, least_width};
 
     #[test]
