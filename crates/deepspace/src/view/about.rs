@@ -6,6 +6,7 @@ use crate::keys::{GROUPS, KEYS};
 use cosmic::widget::about::About;
 use cosmic::widget::settings;
 use cosmic_ext_parts::drawer;
+use cosmic_ext_parts::feedback::feedback_link;
 
 const REPOSITORY: &str = "https://github.com/prestonbrown/cosmic-ext-deepspace";
 
@@ -20,7 +21,10 @@ pub(crate) fn info() -> About {
         .license_url("https://spdx.org/licenses/GPL-3.0-or-later")
         .links([
             ("Source code", REPOSITORY.to_string()),
-            ("Support", format!("{REPOSITORY}/issues")),
+            (
+                "Send feedback",
+                feedback_link("deepspace", env!("CARGO_PKG_VERSION")),
+            ),
         ])
 }
 

@@ -8,6 +8,7 @@
 - Search files with Ctrl+F; a narrow window shows a magnifier.
 - Ctrl+Z puts back the latest move to the Trash, Ctrl+O opens a folder, Ctrl+Q quits.
 - The remove buttons in the review are shorter, so their text is no longer cut in a narrow window.
+- About has a link to send feedback.
 
 ## 0.1.3 (2026-12-25)
 
