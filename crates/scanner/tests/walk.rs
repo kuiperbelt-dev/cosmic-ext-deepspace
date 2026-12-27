@@ -41,6 +41,72 @@ fn every_file_is_found_with_its_size() {
     assert_eq!(p.bytes, t.size(ROOT, SizeMode::Allocated));
 }
 
+/// The groups a duplicate search over `root` finds, as names from `root`.
+fn duplicates(root: &Path, home: &Path) -> Vec<Vec<String>> {
+    let w = walk(root);
+    let files = scanner::dupes::candidates(&w.tree(), 1, home);
+    let search = scanner::Dupes::start(files);
+    while !search.progress().done {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let found = search.take_found().unwrap();
+    let name = |p: &Path| p.strip_prefix(root).unwrap().display().to_string();
+    let copies = |g: &scanner::dupes::Group| g.copies.iter().map(|c| name(&c.path)).collect();
+    found.groups.iter().map(copies).collect()
+}
+
+fn put(path: &Path, content: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, content).unwrap();
+}
+
+#[test]
+fn a_copy_in_a_trash_is_not_a_duplicate() {
+    let tmp = tempfile::tempdir().unwrap();
+    let r = tmp.path().canonicalize().unwrap();
+    let home = r.join("alex");
+    for trash in [
+        "alex/.local/share/Trash/files",
+        "alex/.local/share/Trash/files/folder",
+        "disk/.Trash-1000/files",
+        "disk/.Trash/1000/files",
+    ] {
+        put(&r.join(trash).join("only"), "one live copy");
+        put(&r.join(trash).join("two"), "two live copies");
+    }
+    put(&r.join("alex/Pictures/only"), "one live copy");
+    put(&r.join("alex/Pictures/two"), "two live copies");
+    put(&r.join("disk/two"), "two live copies");
+    // A folder of the user's that is only named like one.
+    put(&r.join("alex/Trash/three"), "not a trash");
+    put(&r.join("disk/three"), "not a trash");
+    let mut got = duplicates(&r, &home);
+    got.iter_mut().for_each(|g| g.sort());
+    got.sort();
+    assert_eq!(
+        got,
+        [["alex/Pictures/two", "disk/two"], ["alex/Trash/three", "disk/three"]]
+    );
+    // A scan of the Trash itself has none.
+    let trash = home.join(".local/share/Trash");
+    put(&trash.join("files/again"), "two live copies");
+    assert!(duplicates(&trash, &home).is_empty());
+}
+
+#[test]
+fn two_names_of_one_file_are_not_duplicates() {
+    let tmp = tempfile::tempdir().unwrap();
+    let r = tmp.path();
+    put(&r.join("a/file"), "content");
+    fs::hard_link(r.join("a/file"), r.join("hard")).unwrap();
+    symlink("a/file", r.join("soft")).unwrap();
+    symlink("a", r.join("folder")).unwrap();
+    assert!(duplicates(r, r).is_empty());
+    put(&r.join("copy"), "content");
+    assert_eq!(duplicates(r, r).len(), 1);
+    assert_eq!(duplicates(r, r)[0].len(), 2, "each file once");
+}
+
 #[test]
 fn many_folders_all_arrive() {
     let tmp = tempfile::tempdir().unwrap();

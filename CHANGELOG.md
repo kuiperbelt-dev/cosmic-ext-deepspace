@@ -10,6 +10,8 @@
 - The remove buttons in the review are shorter, so their text is no longer cut in a narrow window.
 - About has a link to send feedback.
 - Scanning from the start page no longer ends the program in a window 650 or more wide.
+- Duplicates leaves out files in the Trash, so a copy there is never the one that is kept.
+- A duplicate search unticks one copy when all of them were ticked before it.
 
 ## 0.1.3 (2026-12-25)
 
