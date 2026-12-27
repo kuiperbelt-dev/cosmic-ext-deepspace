@@ -1,10 +1,12 @@
 //! Removals run for real in a made-up folder.
 
 use super::kept::tests::{app, pick, scan};
-use super::{App, Message};
+use super::{after, App, Message};
+use crate::review::Stage;
 use cosmic::Application;
 use scanner::{Removal, SizeMode, ROOT};
 use std::fs;
+use std::path::{Path, PathBuf};
 use std::os::unix::fs::PermissionsExt;
 
 /// Does the removals the review asks for, as the worker does.
@@ -49,9 +51,104 @@ fn what_is_left_of_a_half_deleted_folder_is_what_the_app_counts() {
     let said = review.removed_text().unwrap();
     assert!(said.starts_with("2 files deleted, "), "{said}");
     assert!(said.ends_with(" freed"), "{said}");
-    assert_eq!(review.kept_text(), Some("The rest was kept"));
+    assert_eq!(review.kept_text().as_deref(), Some("The rest was kept"));
     assert!(before - size(&app) >= 20_000, "the two files left the total");
     let tree = app.walk.as_ref().unwrap().tree();
     assert_eq!(tree.find(&big.join("open/0")), None);
     assert!(tree.find(&big.join("locked/0")).is_some());
+}
+
+/// Hands the app the count its task would bring.
+fn count(app: &mut App) {
+    let review = app.review.as_ref().unwrap();
+    assert_eq!(review.stage, Stage::Counting);
+    let trashes: Vec<_> = review.chosen().map(|i| i.target.clone()).collect();
+    let _ = app.update(Message::TrashCounted(app.count_number, after::count(&trashes)));
+}
+
+/// A Trash of this disk in `root`, holding `names`.
+fn trash(root: &Path, names: &[&str]) -> PathBuf {
+    // SAFETY: no preconditions.
+    let trash = root.join(format!(".Trash-{}", unsafe { libc::getuid() }));
+    fs::create_dir_all(trash.join("files")).unwrap();
+    fs::create_dir_all(trash.join("info")).unwrap();
+    for name in names {
+        fs::write(trash.join("files").join(name), "x").unwrap();
+    }
+    trash
+}
+
+fn empty(app: &mut App, trash: &Path) {
+    let id = app.walk.as_ref().unwrap().tree().find(trash).unwrap();
+    let _ = app.update(Message::EmptyTrash(vec![id]));
+}
+
+#[test]
+fn emptying_the_trash_asks_about_what_is_in_it_now_and_deletes_only_that() {
+    let (dir, mut app) = app();
+    let trash = trash(dir.path(), &["a"]);
+    scan(&mut app, Message::Scan(dir.path().into()));
+    // Thrown away after the scan, before the button.
+    fs::write(trash.join("files/b"), vec![1; 100_000]).unwrap();
+    empty(&mut app, &trash);
+    count(&mut app);
+    let review = app.review.as_ref().unwrap();
+    assert_eq!(review.asked_items(), 2);
+    assert!(review.chosen_size() >= 100_000, "{}", review.chosen_size());
+    // Thrown away while the question is open.
+    fs::write(trash.join("files/late"), "late").unwrap();
+    let _ = app.update(Message::ReviewConfirm);
+    remove(&mut app);
+    assert!(trash.join("files/late").exists());
+    assert!(!trash.join("files/a").exists() && !trash.join("files/b").exists());
+    let review = app.review.as_ref().expect("the dialog stays to say so");
+    let said = review.removed_text().unwrap();
+    assert!(said.starts_with("2 items deleted from the Trash, "), "{said}");
+    assert_eq!(review.kept_text().as_deref(), Some("1 new item was kept"));
+}
+
+#[test]
+fn a_trash_is_only_said_to_be_emptied_when_it_is() {
+    let (dir, mut app) = app();
+    let trash = trash(dir.path(), &["a"]);
+    scan(&mut app, Message::Scan(dir.path().into()));
+    empty(&mut app, &trash);
+    count(&mut app);
+    let _ = app.update(Message::ReviewConfirm);
+    let mut all = app.review.clone().unwrap();
+    remove(&mut app);
+    assert!(app.review.is_none(), "nothing to stay for");
+    // The same with a second Trash that was not reached.
+    let mut two = all.items[0].clone();
+    two.id += 1;
+    two.target.path = "/nowhere/demo/.Trash-1".into();
+    all.items.push(two);
+    let first = all.take_next().unwrap();
+    all.stopping = true;
+    all.finished(&first.path, Ok(Default::default()));
+    assert_eq!(all.take_next(), None);
+    assert!(!all.quiet());
+    assert_ne!(all.removed_text().as_deref(), Some("Trash emptied"));
+    let alone: Vec<_> = all.left_alone().map(|(_, why)| why).collect();
+    assert_eq!(alone, ["Stopped before it was emptied"]);
+}
+
+#[test]
+fn a_trash_with_a_link_for_its_files_is_left_whole() {
+    let (dir, mut app) = app();
+    let trash = trash(dir.path(), &[]);
+    fs::remove_dir(trash.join("files")).unwrap();
+    fs::create_dir(dir.path().join("elsewhere")).unwrap();
+    fs::write(dir.path().join("elsewhere/a"), "a").unwrap();
+    std::os::unix::fs::symlink(dir.path().join("elsewhere"), trash.join("files")).unwrap();
+    fs::write(trash.join("info/a.trashinfo"), "x").unwrap();
+    scan(&mut app, Message::Scan(dir.path().into()));
+    empty(&mut app, &trash);
+    count(&mut app);
+    assert!(app.review.is_none());
+    assert_eq!(
+        app.note.as_deref(),
+        Some("Trash: its files folder is a link, so nothing was deleted.")
+    );
+    assert!(trash.join("info/a.trashinfo").exists());
 }

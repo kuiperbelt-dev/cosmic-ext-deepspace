@@ -7,7 +7,7 @@
 use crate::view::{items, thousands};
 use scanner::format_size;
 use scanner::fs_filter::MountTable;
-use scanner::{Failure, NodeId, NodeKind, Removal, Removed, Target};
+use scanner::{Failure, NodeId, NodeKind, Removal, Removed, Target, TrashContent};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -31,6 +31,8 @@ pub enum Stage {
     Choose,
     /// Permanent removal was picked and waits for the second yes.
     Confirm,
+    /// Reading what a Trash holds, so the question can say it.
+    Counting,
     Removing {
         next: usize,
     },
@@ -61,6 +63,8 @@ pub struct Review {
     pub stopping: bool,
     /// Opened by "Empty Trash…": the one question is all it asks.
     pub emptying: bool,
+    /// Things found in an emptied Trash that were not counted for it.
+    left: u64,
     /// Those of `removed` that went to the Trash.
     trashed: Vec<NodeId>,
     /// Items deleted with administrator rights, and their size.
@@ -99,6 +103,7 @@ impl Review {
             stopping: false,
             emptying: false,
             trashed: Vec::new(),
+            left: 0,
             admin_removed: 0,
             admin_freed: 0,
             admin_error: None,
@@ -145,6 +150,70 @@ impl Review {
         }
     }
 
+    /// Before the question about a permanent removal: the Trash folders in
+    /// it, which have to be counted first.
+    pub fn count(&mut self) -> Vec<Target> {
+        if self.stage != Stage::Confirm {
+            return Vec::new();
+        }
+        let trashes: Vec<Target> = self
+            .chosen()
+            .filter(|i| i.is_trash)
+            .map(|i| i.target.clone())
+            .collect();
+        if !trashes.is_empty() {
+            self.stage = Stage::Counting;
+        }
+        trashes
+    }
+
+    /// Takes the counts and asks. A Trash that can't be emptied is refused;
+    /// the list then shows why.
+    pub fn counted(&mut self, counts: Vec<(PathBuf, Result<TrashContent, &'static str>)>) {
+        if self.stage != Stage::Counting {
+            return;
+        }
+        let mut refused = false;
+        for (path, count) in counts {
+            let Some(item) = self.items.iter_mut().find(|i| i.target.path == path) else {
+                continue;
+            };
+            match count {
+                Ok(content) => {
+                    item.size = content.bytes;
+                    item.target.only = Some(content);
+                }
+                Err(why) => {
+                    item.refused = Some(why);
+                    item.keep = false;
+                    refused = true;
+                }
+            }
+        }
+        self.stage = Stage::Confirm;
+        if self.chosen().next().is_none() || (refused && !self.emptying) {
+            self.stage = Stage::Choose;
+            self.how = Removal::Trash;
+        }
+    }
+
+    /// The things counted in the Trash folders among `ids`.
+    fn counted_items<'a>(&self, ids: impl Iterator<Item = &'a Item>) -> u64 {
+        ids.filter_map(|i| i.target.only.as_ref())
+            .map(TrashContent::items)
+            .sum()
+    }
+
+    /// How many things the question to empty is about.
+    pub fn asked_items(&self) -> u64 {
+        self.counted_items(self.chosen())
+    }
+
+    /// Every Trash asked to be emptied is empty.
+    pub fn emptied(&self) -> bool {
+        self.failed.is_empty() && self.left == 0 && self.removed.len() == self.items.len()
+    }
+
     /// Goes straight to the question whether to empty the Trash it holds.
     pub fn ask_to_empty(&mut self) {
         self.go(Removal::Permanent);
@@ -188,6 +257,7 @@ impl Review {
         };
         match result {
             Ok(done) => {
+                self.left += done.left;
                 self.removed.push(item.id);
                 self.freed += done.freed;
                 if self.how == Removal::Trash {
@@ -276,7 +346,7 @@ impl Review {
     /// button.
     pub fn escape(&self) -> Option<Answer> {
         match self.stage {
-            Stage::Choose | Stage::Done => Some(Answer::Close),
+            Stage::Choose | Stage::Counting | Stage::Done => Some(Answer::Close),
             Stage::Confirm if !self.emptying => Some(Answer::Back),
             Stage::Confirm => Some(Answer::Close),
             Stage::ConfirmAdmin => Some(Answer::AdminBack),
@@ -286,20 +356,27 @@ impl Review {
 
     /// Finished with nothing the dialog has to stay for.
     pub fn quiet(&self) -> bool {
-        self.stage == Stage::Done && self.failed.is_empty() && self.admin_error.is_none()
+        let kept = self.emptying && !self.emptied();
+        self.stage == Stage::Done && !kept && self.failed.is_empty() && self.admin_error.is_none()
     }
 
     /// What was done, `None` when nothing was. Space is only said to be freed
     /// when it was: not for a file that has another name.
     pub fn removed_text(&self) -> Option<String> {
-        if self.emptying && self.failed.is_empty() && !self.removed.is_empty() {
+        if self.emptying && self.emptied() {
             return Some("Trash emptied".into());
         }
         let as_user = self.removed.len() - self.admin_removed;
         let mut parts = Vec::new();
         // Files of items that could not be removed as a whole.
         let partly: u64 = self.failed.iter().map(|(_, f)| f.files).sum();
-        if as_user > 0 {
+        if self.emptying {
+            let done = self.items.iter().filter(|i| self.removed.contains(&i.id));
+            let gone = self.counted_items(done);
+            if gone > 0 {
+                parts.push(format!("{} deleted from the Trash", items(gone)));
+            }
+        } else if as_user > 0 {
             let verb = match self.how {
                 Removal::Trash => "moved to the Trash",
                 Removal::Permanent => "deleted",
@@ -340,9 +417,25 @@ impl Review {
         }
     }
 
-    /// What became of the rest of an item that was deleted in part.
-    pub fn kept_text(&self) -> Option<&'static str> {
-        self.partly().then_some("The rest was kept")
+    /// What became of the rest, where not everything asked for is gone.
+    pub fn kept_text(&self) -> Option<String> {
+        if self.emptying && self.left > 0 && self.failed.is_empty() {
+            let new = match self.left {
+                1 => "1 new item was".to_string(),
+                n => format!("{} new items were", thousands(n)),
+            };
+            return Some(format!("{new} kept"));
+        }
+        self.partly().then(|| "The rest was kept".to_string())
+    }
+
+    /// The Trash folders not emptied for another reason than a failure.
+    pub fn left_alone(&self) -> impl Iterator<Item = (&Item, &'static str)> {
+        let failed = |i: &Item| self.failed.iter().any(|(p, _)| *p == i.target.path);
+        self.items
+            .iter()
+            .filter(move |i| self.emptying && !self.removed.contains(&i.id) && !failed(i))
+            .map(|i| (i, i.refused.unwrap_or("Stopped before it was emptied")))
     }
 
     /// What to add when something went to the Trash, where it still takes its
@@ -377,7 +470,11 @@ mod tests {
     use super::*;
 
     fn freed(freed: u64) -> Removed {
-        Removed { freed, held: None }
+        Removed {
+            freed,
+            held: None,
+            left: 0,
+        }
     }
 
     fn target(path: &str) -> Target {
@@ -388,6 +485,7 @@ mod tests {
             kind: NodeKind::Dir,
             newest: None,
             file: None,
+            only: None,
         }
     }
 

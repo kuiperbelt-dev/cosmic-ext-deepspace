@@ -169,7 +169,10 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
         Stage::Confirm if r.emptying => d
             .icon(icon::from_name("dialog-warning-symbolic").size(48))
             .title("Empty Trash?")
-            .body(format!("{total} will be deleted and can't be put back."))
+            .body(format!(
+                "{}, {total}, will be deleted and can't be put back.",
+                items(r.asked_items())
+            ))
             .primary_action(button::destructive("Empty Trash").on_press(Message::ReviewConfirm))
             .secondary_action(starts_on(
                 button::standard("Cancel").on_press(Message::ReviewClose),
@@ -191,6 +194,13 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
             )
             .secondary_action(starts_on(
                 button::standard("Back").on_press(Message::ReviewBack),
+            ))
+            .into(),
+        Stage::Counting => d
+            .title("Looking at the Trash…")
+            .control(widget::indeterminate_linear())
+            .secondary_action(starts_on(
+                button::standard("Cancel").on_press(Message::ReviewClose),
             ))
             .into(),
         Stage::Removing { .. } => {
@@ -263,7 +273,16 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                         .push_maybe(admin),
                 );
             }
+            let alone: Vec<_> = r.left_alone().collect();
+            for (it, why) in &alone {
+                failed = failed.push(
+                    column::with_capacity(2)
+                        .push(one_line(text::body(label(&it.target.path))))
+                        .push(text::caption(*why)),
+                );
+            }
             let title = match r.failed.len() as u64 {
+                _ if r.emptying && !r.emptied() => "The Trash was not emptied".to_string(),
                 0 => "Done, with problems".to_string(),
                 n => {
                     let verb = match r.how {
@@ -274,7 +293,7 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                 }
             };
             let mut d = d.title(title).body(body);
-            if !r.failed.is_empty() {
+            if !r.failed.is_empty() || !alone.is_empty() {
                 d = d.control(widget::scrollable(failed).height(Length::Shrink));
             }
             // With one such item the button is on its row.

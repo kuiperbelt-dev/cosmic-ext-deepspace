@@ -4,10 +4,10 @@
 use super::{clock, App, Message};
 use crate::keys::Shortcut;
 use crate::leave::Unfinished;
-use crate::review::{Answer, Review};
+use crate::review::{Answer, Review, Stage};
 use cosmic::app::Task;
 use cosmic::widget::toaster::{self, Toast, Toasts};
-use scanner::{NodeId, Removal, Target};
+use scanner::{NodeId, Removal, Target, TrashContent};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -22,6 +22,17 @@ impl Undo {
     pub(super) fn number(&self) -> u64 {
         self.number
     }
+}
+
+/// What each Trash folder held, by path, or why it can't be emptied.
+pub type Counts = Vec<(PathBuf, Result<TrashContent, &'static str>)>;
+
+/// Reads the Trash folders: run it off the UI thread.
+pub(super) fn count(trashes: &[Target]) -> Counts {
+    trashes
+        .iter()
+        .map(|t| (t.path.clone(), scanner::trash_content(t)))
+        .collect()
 }
 
 /// A dialog's buttons can take the keyboard once they have been drawn.
@@ -51,6 +62,37 @@ impl App {
         match step(self).is_some_and(|now| Some(now) != before) {
             true => Task::batch([task, focus_dialog()]),
             false => task,
+        }
+    }
+
+    /// Where the review is about to ask about a Trash, reads it first.
+    pub(super) fn count_trash(&mut self) -> Task<Message> {
+        let trashes = self.review.as_mut().map(Review::count).unwrap_or_default();
+        if trashes.is_empty() {
+            return Task::none();
+        }
+        self.count_number += 1;
+        let number = self.count_number;
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || count(&trashes))
+                    .await
+                    .unwrap_or_default()
+            },
+            move |c| cosmic::Action::App(Message::TrashCounted(number, c)),
+        )
+    }
+
+    pub(super) fn trash_counted(&mut self, number: u64, counts: Counts) {
+        let Some(review) = self.review.as_mut().filter(|_| number == self.count_number) else {
+            return;
+        };
+        review.counted(counts);
+        // Emptying has no list to go back to.
+        if review.emptying && review.stage == Stage::Choose {
+            let why = review.items.iter().find_map(|i| i.refused);
+            self.note = why.map(|why| format!("Trash: {why}."));
+            self.review = None;
         }
     }
 
@@ -204,7 +246,6 @@ impl App {
 mod tests {
     use super::*;
     use crate::app::Flags;
-    use crate::review::Stage;
     use crate::view;
     use cosmic::app::Core;
     use cosmic::Application;
@@ -241,6 +282,7 @@ mod tests {
             kind: NodeKind::Dir,
             newest: None,
             file: None,
+            only: None,
         };
         app.review = Some(Review::new(
             vec![(id, target, 10)],
@@ -280,6 +322,7 @@ mod tests {
             ("nothing chosen", with(&|r| r.toggle(0))),
             ("in the Trash", with(&trash)),
             ("confirm", with(&|r| r.stage = Stage::Confirm)),
+            ("counting", with(&|r| r.stage = Stage::Counting)),
             ("removing", with(&|r| r.stage = Stage::Removing { next: 0 })),
             ("done", with(&fail(false))),
             ("done, denied", with(&fail(true))),
@@ -408,6 +451,7 @@ mod tests {
         let done = scanner::Removed {
             freed: 0,
             held: Some(held.clone()),
+            left: 0,
         };
         let _ = app.update(Message::Removed(path.clone(), Ok(done)));
         assert_eq!(walk.tree().find(&held), Some(id));

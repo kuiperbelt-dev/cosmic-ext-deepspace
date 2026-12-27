@@ -277,6 +277,175 @@ pub(crate) struct Newest {
     pub others: u64,
 }
 
+/// One entry of a part of a Trash, as it was when the Trash was counted.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct Held {
+    /// Index into [`TRASH_PARTS`].
+    part: usize,
+    /// Raw bytes, so any name survives the trip to the helper.
+    name: Vec<u8>,
+    dev: u64,
+    ino: u64,
+    /// The newest date in it; `None` where not all of it could be read.
+    newest: Option<u64>,
+}
+
+/// What a Trash held when it was counted. Emptying a counted Trash deletes
+/// nothing else.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TrashContent {
+    held: Vec<Held>,
+    /// Bytes on disk the files take.
+    pub bytes: u64,
+}
+
+impl TrashContent {
+    /// Things thrown away.
+    pub fn items(&self) -> u64 {
+        self.held.iter().filter(|h| h.part != INFO).count() as u64
+    }
+}
+
+const FILES: usize = 0;
+const INFO: usize = 1;
+
+/// Why a Trash with these files is not touched at all.
+fn files_refusal(trash: RawFd, dev: u64) -> Option<&'static str> {
+    let name = CString::new(TRASH_PARTS[FILES]).expect("no NUL");
+    let id = identity(&stat_at(trash, &name).ok()?);
+    match id.kind {
+        NodeKind::Symlink => Some("its files folder is a link, so nothing was deleted"),
+        NodeKind::Dir if id.dev != dev => {
+            Some("its files folder is on another disk, so nothing was deleted")
+        }
+        _ => None,
+    }
+}
+
+fn open_trash(parent: &Path, name: &OsStr, expect: Identity) -> io::Result<OwnedFd> {
+    let above = open_dir_path(parent)?;
+    let trash = open_dir(above.as_raw_fd(), &cstr(name)?)?;
+    if identity(&fstat(trash.as_raw_fd())?) != expect {
+        return Err(changed());
+    }
+    Ok(trash)
+}
+
+/// Counts what the Trash folder `name` inside `parent` holds.
+pub(crate) fn read_trash(
+    parent: &Path,
+    name: &OsStr,
+    expect: Identity,
+) -> Result<TrashContent, &'static str> {
+    const UNREAD: &str = "it can't be read, so nothing was deleted";
+    let trash = open_trash(parent, name, expect).map_err(|_| UNREAD)?;
+    if let Some(why) = files_refusal(trash.as_raw_fd(), expect.dev) {
+        return Err(why);
+    }
+    let mut content = TrashContent::default();
+    for (part, folder) in TRASH_PARTS.iter().enumerate() {
+        let folder = CString::new(*folder).expect("no NUL");
+        let dir = match open_dir(trash.as_raw_fd(), &folder) {
+            Ok(dir) => dir,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            // A link or a file in place of another part: emptying says so.
+            Err(_) if part != FILES => continue,
+            Err(_) => return Err(UNREAD),
+        };
+        for child in list(&dir).map_err(|_| UNREAD)? {
+            let Ok(st) = stat_at(dir.as_raw_fd(), &child) else {
+                continue;
+            };
+            let id = identity(&st);
+            let newest = newest_at(dir.as_raw_fd(), &child, expect.dev, 0).ok();
+            if part != INFO {
+                content.bytes += bytes_at(dir.as_raw_fd(), &child, expect.dev, 0);
+            }
+            content.held.push(Held {
+                part,
+                name: child.into_bytes(),
+                dev: id.dev,
+                ino: id.ino,
+                newest: newest.map(Newest::any),
+            });
+        }
+    }
+    Ok(content)
+}
+
+/// Bytes on disk of an item and what is in it, as far as it can be read.
+fn bytes_at(parent: RawFd, name: &CStr, dev: u64, depth: usize) -> u64 {
+    let Ok(st) = stat_at(parent, name) else {
+        return 0;
+    };
+    let mut bytes = u64::try_from(st.st_blocks).unwrap_or(0) * 512;
+    let id = identity(&st);
+    if id.kind == NodeKind::Dir && id.dev == dev && depth < MAX_DEPTH {
+        if let Ok(dir) = open_dir(parent, name) {
+            for child in list(&dir).unwrap_or_default() {
+                bytes += bytes_at(dir.as_raw_fd(), &child, dev, depth + 1);
+            }
+        }
+    }
+    bytes
+}
+
+/// What of the part `dir` of a Trash is to go: everything, or what `only`
+/// counted and is still what it was.
+fn to_delete(
+    trash: RawFd,
+    dir: &OwnedFd,
+    part: usize,
+    only: Option<&TrashContent>,
+    dev: u64,
+    failures: &mut Failures<'_>,
+) -> io::Result<Vec<CString>> {
+    let names = match only {
+        None => list(dir)?,
+        Some(only) => only
+            .held
+            .iter()
+            .filter(|h| h.part == part)
+            .filter_map(|h| {
+                let name = CString::new(h.name.clone()).ok()?;
+                // Gone, or another item of the same name, which stays.
+                let id = identity(&stat_at(dir.as_raw_fd(), &name).ok()?);
+                if (id.dev, id.ino) != (h.dev, h.ino) {
+                    return None;
+                }
+                let now = newest_at(dir.as_raw_fd(), &name, dev, 0).ok();
+                if h.newest.is_some() && now.map(Newest::any) != h.newest {
+                    let shown = OsStr::from_bytes(&h.name);
+                    let why = "it changed after you were asked, so it was kept";
+                    failures.denied = false;
+                    failures.count += 1;
+                    failures
+                        .first
+                        .get_or_insert_with(|| format!("{}: {why}", shown.to_string_lossy()));
+                    return None;
+                }
+                Some(name)
+            })
+            .collect(),
+    };
+    if part != INFO {
+        return Ok(names);
+    }
+    // The note of where a file came from stays as long as the file does.
+    let files = CString::new(TRASH_PARTS[FILES]).expect("no NUL");
+    let files = open_dir(trash, &files).ok();
+    Ok(names
+        .into_iter()
+        .filter(|name| {
+            let Some(stem) = name.to_bytes().strip_suffix(b".trashinfo") else {
+                return true;
+            };
+            let held = CString::new(stem).ok().zip(files.as_ref());
+            !held.is_some_and(|(stem, files)| stat_at(files.as_raw_fd(), &stem).is_ok())
+        })
+        .collect())
+}
+
 impl Newest {
     pub fn any(self) -> u64 {
         self.folders.max(self.others)
@@ -346,32 +515,36 @@ pub(crate) const TRASH_PARTS: [&str; 3] = ["files", "info", "expunged"];
 pub(crate) const TRASH_SIZES: &str = "directorysizes";
 
 /// Empties the Trash folder `name` inside `parent`, if it is still `expect`:
-/// what is in its parts goes, and the folder and the parts stay. A part that
-/// is a link or on another disk is left alone.
+/// what is in its parts goes, and the folder and the parts stay. With `only`,
+/// what that did not count stays too. Nothing at all goes when the files are
+/// behind a link or on another disk; another part that is so is left alone.
 /// Returns the bytes on disk that became free.
 pub(crate) fn empty_trash(
     parent: &Path,
     name: &OsStr,
     expect: Identity,
+    only: Option<&TrashContent>,
     watch: &Watch,
 ) -> Result<u64, Failure> {
     let fail = |e: io::Error| Failure::of(&e, name);
-    let above = open_dir_path(parent).map_err(fail)?;
-    let cname = cstr(name).map_err(fail)?;
-    let trash = open_dir(above.as_raw_fd(), &cname).map_err(fail)?;
-    if identity(&fstat(trash.as_raw_fd()).map_err(fail)?) != expect {
-        return Err(fail(changed()));
+    let trash = open_trash(parent, name, expect).map_err(fail)?;
+    if let Some(why) = files_refusal(trash.as_raw_fd(), expect.dev) {
+        return Err(format!("{}: {why}", name.to_string_lossy()).into());
     }
     let mut failures = Failures::new(watch);
-    for part in TRASH_PARTS {
-        let cpart = cstr(OsStr::new(part)).map_err(fail)?;
+    // The notes go last: each one stays while its file does.
+    for part in [FILES, 2, INFO] {
+        let cpart = cstr(OsStr::new(TRASH_PARTS[part])).map_err(fail)?;
         let r = stat_at(trash.as_raw_fd(), &cpart).and_then(|st| {
             let id = identity(&st);
             if id.kind != NodeKind::Dir || id.dev != expect.dev {
-                return Ok(());
+                return Err(io::Error::other(
+                    "it is not a folder on this disk, so it was left alone",
+                ));
             }
             let dir = open_dir(trash.as_raw_fd(), &cpart)?;
-            for child in list(&dir)? {
+            let trash = trash.as_raw_fd();
+            for child in to_delete(trash, &dir, part, only, expect.dev, &mut failures)? {
                 if failures.watch.stopped() {
                     failures.stopped = true;
                     break;
@@ -386,7 +559,9 @@ pub(crate) fn empty_trash(
             Ok(())
         });
         match r {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => failures.record(OsStr::new(part), &e),
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                failures.record(OsStr::new(TRASH_PARTS[part]), &e)
+            }
             _ => {}
         }
     }

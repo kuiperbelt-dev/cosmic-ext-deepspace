@@ -4,7 +4,7 @@
 //! removal again itself and only ever removes permanently.
 
 use crate::event::NodeKind;
-use crate::remove::{remove_as_admin, Failure, FileState, Target};
+use crate::remove::{remove_as_admin, Failure, FileState, Target, TrashContent};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsStr;
 use std::io::{self, BufRead, Write};
@@ -23,6 +23,8 @@ struct Request {
     kind: NodeKind,
     newest: Option<u64>,
     file: Option<FileState>,
+    #[serde(default)]
+    only: Option<TrashContent>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -50,6 +52,7 @@ pub fn request(targets: &[Target]) -> Vec<u8> {
             kind: t.kind,
             newest: t.newest,
             file: t.file,
+            only: t.only.clone(),
         };
         serde_json::to_writer(&mut out, &r).expect("plain data serializes");
         out.push(b'\n');
@@ -77,6 +80,7 @@ pub fn serve(input: impl BufRead, mut out: impl Write, home: &Path) -> io::Resul
             kind: r.kind,
             newest: r.newest,
             file: r.file,
+            only: r.only,
         };
         let (freed, error, partly, files) = match remove_as_admin(&target, home) {
             Ok(done) => (done.freed, None, false, 0),
@@ -211,6 +215,7 @@ mod tests {
             kind: NodeKind::File,
             newest: Some(7),
             file: Some(FileState { size: 5, mtime: 6 }),
+            only: None,
         };
         let line = request(&[t]);
         let r: Request = serde_json::from_slice(&line[..line.len() - 1]).unwrap();

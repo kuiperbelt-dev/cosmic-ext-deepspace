@@ -8,9 +8,10 @@
 use crate::event::NodeKind;
 use crate::fs_filter::MountTable;
 use crate::rmtree::{
-    empty_trash, kept_by_sticky, newest_mtime, plain, remove_checked, still_is, Expect, Identity,
+    empty_trash, kept_by_sticky, newest_mtime, plain, read_trash, remove_checked, still_is, Expect,
+    Identity,
 };
-pub use crate::rmtree::{Failure, FileState, Watch};
+pub use crate::rmtree::{Failure, FileState, TrashContent, Watch};
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -32,6 +33,8 @@ pub struct Removed {
     pub freed: u64,
     /// Where the item lies in the Trash, when it went there and was found.
     pub held: Option<PathBuf>,
+    /// For an emptied Trash: how many things are in it all the same.
+    pub left: u64,
 }
 
 /// An item as it was when it was chosen. `remove` refuses it if the item at
@@ -48,6 +51,9 @@ pub struct Target {
     /// For a file: what the scan saw. It is not removed if its size or
     /// modification time is another now.
     pub file: Option<FileState>,
+    /// For a Trash folder to empty: what was counted in it. What it did not
+    /// count stays.
+    pub only: Option<TrashContent>,
 }
 
 impl Target {
@@ -68,6 +74,7 @@ impl Target {
             },
             newest: None,
             file: None,
+            only: None,
         })
     }
 
@@ -275,6 +282,13 @@ pub(crate) fn system_refusal(p: &Path) -> Option<&'static str> {
     None
 }
 
+/// Counts what the Trash folder `target` holds. The error says why nothing
+/// of it can be deleted.
+pub fn trash_content(target: &Target) -> Result<TrashContent, &'static str> {
+    let (parent, name) = resolve(&target.path).map_err(|_| "it can't be found")?;
+    read_trash(&parent, &name, target.expect().id)
+}
+
 /// Removes the item. Nothing is removed unless [`refusal`] allows it and the
 /// item is still what `target` says. The error is for the user.
 pub fn remove(target: &Target, how: Removal, home: &Path) -> Result<Removed, Failure> {
@@ -436,7 +450,7 @@ fn remove_unless(
     // trash keeps it, so nothing is lost; permanent removal has no such gap.
     let freed = match how {
         Removal::Permanent if target.kind == NodeKind::Dir && is_trash_folder(&real, home) => {
-            empty_trash(&parent, &name, expect.id, watch)
+            empty_trash(&parent, &name, expect.id, target.only.as_ref(), watch)
         }
         Removal::Permanent => remove_checked(&parent, &name, &expect, watch).map_err(|mut f| {
             // Only folders are newer because of the removal; anything else
@@ -471,7 +485,13 @@ fn remove_unless(
     let held = (how == Removal::Trash)
         .then(|| crate::restore::held(target, &real, home, mounts))
         .flatten();
-    Ok(Removed { freed, held })
+    let emptied = how == Removal::Permanent && is_trash_folder(&real, home);
+    let left = match emptied {
+        true => entries(&real).len() + std::fs::read_dir(real.join("expunged")).map_or(0, Iterator::count),
+        false => 0,
+    };
+    Ok(Removed {
+        left: left as u64, freed, held })
 }
 
 /// The user's data folder, which holds the home Trash.
@@ -640,8 +660,63 @@ mod tests {
         symlink(root.join("elsewhere"), root.join(".Trash-7/files")).unwrap();
         let target = Target::of(&root.join(".Trash-7")).unwrap();
         let mounts = MountTable::from_mountinfo("");
-        remove_with(&target, Removal::Permanent, &home, &mounts, |_| Ok(())).unwrap();
+        fs::create_dir(root.join(".Trash-7/info")).unwrap();
+        fs::write(root.join(".Trash-7/info/keep.trashinfo"), "1").unwrap();
+        assert_eq!(trash_content(&target), Err("its files folder is a link, so nothing was deleted"));
+        let e = remove_with(&target, Removal::Permanent, &home, &mounts, |_| Ok(())).unwrap_err();
+        assert!(e.message.ends_with("its files folder is a link, so nothing was deleted"));
         assert!(root.join("elsewhere/keep").exists());
+        assert!(root.join(".Trash-7/info/keep.trashinfo").exists());
+    }
+
+    #[test]
+    fn a_counted_trash_loses_only_what_was_counted() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().canonicalize().unwrap();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        let trash = root.join(".Trash-7");
+        for part in ["files/folder", "info"] {
+            fs::create_dir_all(trash.join(part)).unwrap();
+        }
+        let write = |p: &str| fs::write(trash.join(p), "x").unwrap();
+        for p in ["files/old", "files/folder/a", "files/again"] {
+            write(p);
+            write(&format!("info/{}.trashinfo", p.split('/').nth(1).unwrap()));
+        }
+        let mut target = Target::of(&trash).unwrap();
+        target.only = Some(trash_content(&target).unwrap());
+        assert_eq!(target.only.as_ref().unwrap().items(), 3);
+
+        // Thrown away after the count: a new item, another under the name of
+        // a counted one, and one inside a counted folder.
+        write("files/late");
+        write("info/late.trashinfo");
+        write("tmp");
+        fs::rename(trash.join("tmp"), trash.join("files/again")).unwrap();
+        fs::File::open(trash.join("files/folder"))
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5))
+            .unwrap();
+        let mounts = MountTable::from_mountinfo("");
+        let e = remove_with(&target, Removal::Permanent, &home, &mounts, |_| Ok(())).unwrap_err();
+        assert_eq!(
+            e.message,
+            "folder: it changed after you were asked, so it was kept"
+        );
+        assert!(!trash.join("files/old").exists());
+        assert!(!trash.join("info/old.trashinfo").exists());
+        for p in ["late", "again", "folder"] {
+            assert!(trash.join("files").join(p).exists(), "{p}");
+            assert!(trash.join(format!("info/{p}.trashinfo")).exists(), "{p}");
+        }
+
+        fs::remove_dir_all(trash.join("files/folder")).unwrap();
+        target.only = Some(trash_content(&target).unwrap());
+        write("files/later");
+        let done = remove_with(&target, Removal::Permanent, &home, &mounts, |_| Ok(())).unwrap();
+        assert_eq!(done.left, 1);
+        assert!(trash.join("files/later").exists());
     }
 
     #[test]

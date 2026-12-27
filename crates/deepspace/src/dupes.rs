@@ -718,6 +718,7 @@ mod tests {
                 kind: NodeKind::File,
                 newest: None,
                 file: None,
+                only: None,
             },
         }
     }
@@ -972,6 +973,7 @@ mod tests {
             kind: NodeKind::File,
             newest: None,
             file: None,
+            only: None,
         };
         let sent = std::cell::RefCell::new(Vec::new());
         let (answers, error) = remove_guarded(vec![target("b"), target("other")], &g, |t| {

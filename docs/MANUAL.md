@@ -93,7 +93,9 @@ group.
 Only what is inside the scanned folder is listed, so scan your home folder to see most of it. Read what each
 group covers before selecting all of it.
 
-The **Trash** group lists what the Trash holds and has **Empty Trash…**, which asks once and then deletes all of it.
+The **Trash** group lists what the Trash holds and has **Empty Trash…**. It looks at the Trash again, asks once
+with that count and size, and deletes only what it counted: what you throw away meanwhile stays. A Trash whose
+`files` folder is a link or on another disk is left as it is.
 
 | Group | What it lists |
 |---|---|

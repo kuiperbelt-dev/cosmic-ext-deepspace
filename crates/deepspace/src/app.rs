@@ -113,6 +113,8 @@ pub enum Message {
     /// Ask whether to empty the Trash folders `.0`.
     EmptyTrash(Vec<NodeId>),
     ReviewToggle(usize),
+    /// What count `.0` found in the Trash folders under review.
+    TrashCounted(u64, after::Counts),
     ReviewGo(Removal),
     ReviewConfirm,
     ReviewBack,
@@ -289,6 +291,8 @@ pub struct App {
     lists_stale: bool,
     /// The window was asked to close and waits for unfinished work.
     closing: bool,
+    /// Counts reads of the Trash, so only the newest is asked about.
+    count_number: u64,
     /// Counts disk reads, so only the newest result is kept.
     disks_gen: u64,
     /// The file whose thumbnail is wanted or shown, and the newest request
@@ -850,13 +854,10 @@ impl App {
         let emptied = self.review.as_ref().is_some_and(|r| {
             r.how == Removal::Permanent && r.items.iter().any(|i| i.id == id && i.is_trash)
         });
-        match self.walk.as_ref().filter(|_| emptied) {
-            Some(walk) => {
-                let ids = scanner::trash_contents(&walk.tree(), id);
-                self.pending_removals
-                    .extend(ids.into_iter().map(|i| (i, None)));
-            }
-            None => self.pending_removals.push((id, held)),
+        match emptied {
+            // What was not counted for it may still be there.
+            true => self.pending_prunes.push(id),
+            false => self.pending_removals.push((id, held)),
         }
     }
 
@@ -1256,7 +1257,9 @@ impl App {
                 if let Some(r) = &mut self.review {
                     r.ask_to_empty();
                 }
+                return self.count_trash();
             }
+            Message::TrashCounted(number, counts) => self.trash_counted(number, counts),
             Message::ReviewToggle(i) => {
                 if let Some(r) = &mut self.review {
                     r.toggle(i);
@@ -1265,6 +1268,9 @@ impl App {
             Message::ReviewGo(how) => {
                 if let Some(r) = &mut self.review {
                     r.go(how);
+                }
+                if how == Removal::Permanent {
+                    return self.count_trash();
                 }
                 self.begin_watch();
                 return self.remove_next();
@@ -1773,6 +1779,7 @@ impl Application for App {
             lists_stale: false,
             closing: false,
             disks_gen: 0,
+            count_number: 0,
             thumb_want: None,
             thumb_gen: Arc::default(),
             thumb: None,
