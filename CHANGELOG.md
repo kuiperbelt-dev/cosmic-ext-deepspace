@@ -24,6 +24,7 @@
 - After Undo the message says how many items were put back.
 - Deleted items leave the search results.
 - When something can't be deleted, the title says how many, the reasons are plain, and nothing empty is left in the Trash.
+- The arrow keys and Delete work on every list. In the Overview, Delete with no row selected picks the open folder.
 
 ## 0.1.3 (2026-12-25)
 

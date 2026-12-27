@@ -36,6 +36,7 @@ pub use dialog::review;
 pub(crate) use dialog::DIALOG_MAIN;
 use dialog::*;
 use duplicates::*;
+pub(crate) use finder::listed;
 use finder::*;
 pub(crate) use map::sidebar;
 use map::*;

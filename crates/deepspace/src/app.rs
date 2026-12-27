@@ -1526,11 +1526,15 @@ impl App {
     fn shortcut(&mut self, k: Shortcut) -> Task<Message> {
         let selected = self.browse.selected.as_ref().map(|d| d.id);
         match k {
-            // These move through the Overview, which the other pages hide.
-            Shortcut::Next | Shortcut::Previous | Shortcut::Up if self.page != Page::Map => {}
+            // Only the Overview has folders to go up through.
+            Shortcut::Up if self.page != Page::Map => {}
             Shortcut::Next | Shortcut::Previous => {
                 let step = if k == Shortcut::Next { 1 } else { -1 };
-                if let Some(id) = self.browse.neighbor(step) {
+                let next = match self.page {
+                    Page::Map => self.browse.neighbor(step),
+                    _ => crate::browse::stepped(&view::listed(self), selected, step),
+                };
+                if let Some(id) = next {
                     self.select(id);
                 }
             }
@@ -1548,7 +1552,13 @@ impl App {
             Shortcut::Search => return self.handle(Message::OpenSearch),
             Shortcut::Close | Shortcut::Quit => return self.handle(Message::Close),
             Shortcut::Mark => {
-                if let Some(id) = selected.filter(|&id| id != ROOT) {
+                // On a list page only a row in sight can be picked; in the
+                // Overview, with no row selected, the open folder.
+                let at = match self.page {
+                    Page::Map => Some(selected.unwrap_or(self.browse.center)),
+                    _ => selected.filter(|id| view::listed(self).contains(id)),
+                };
+                if let Some(id) = at.filter(|&id| id != ROOT) {
                     if self.marks.has(id) {
                         self.unmark(id);
                     } else {

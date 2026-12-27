@@ -230,18 +230,22 @@ impl Browse {
 
     /// The row `step` places from the selected one, or the first.
     pub fn neighbor(&self, step: isize) -> Option<NodeId> {
-        let current = self
-            .selected
-            .as_ref()
-            .and_then(|d| self.rows.iter().position(|r| r.id == d.id));
-        let i = match current {
-            Some(i) => i
-                .saturating_add_signed(step)
-                .min(self.rows.len().saturating_sub(1)),
-            None => 0,
-        };
-        self.rows.get(i).map(|r| r.id)
+        let rows: Vec<NodeId> = self.rows.iter().map(|r| r.id).collect();
+        stepped(&rows, self.selected.as_ref().map(|d| d.id), step)
     }
+}
+
+/// The row `step` away from the `current` one: the first when that is none of
+/// them, and the end row when the step leads past it.
+pub fn stepped(rows: &[NodeId], current: Option<NodeId>, step: isize) -> Option<NodeId> {
+    let at = current.and_then(|c| rows.iter().position(|&r| r == c));
+    let i = match at {
+        Some(i) => i
+            .saturating_add_signed(step)
+            .min(rows.len().saturating_sub(1)),
+        None => 0,
+    };
+    rows.get(i).copied()
 }
 
 /// Items picked for removal. A folder covers its contents, so nothing is

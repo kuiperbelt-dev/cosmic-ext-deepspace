@@ -230,15 +230,12 @@ pub(crate) fn file_list_of<'a>(
     widget::scrollable(col).height(Length::Fill).into()
 }
 
-pub(crate) fn cleanup<'a>(
-    app: &'a App,
-    lists: &'a lists::Lists,
-    size: cosmic::iced::Size,
-) -> Element<'a, Message> {
-    let sp = theme::spacing();
-    if lists.cleanup.is_empty() && lists.commands.is_empty() {
-        return nothing("edit-clear-all-symbolic", "Nothing to clean up");
-    }
+/// The Cleanup page's entries: the one kind shown when a filter is on, the
+/// groups listed, and the one that is open.
+fn cleanup_entries(
+    app: &App,
+    lists: &lists::Lists,
+) -> (Option<scanner::CleanupKind>, Vec<usize>, usize) {
     let only = match app.filter {
         Some(Filter::Kind(k)) if lists.cleanup.iter().any(|g| g.kind == k) => Some(k),
         _ => None,
@@ -253,7 +250,46 @@ pub(crate) fn cleanup<'a>(
         .iter()
         .copied()
         .find(|&i| i == app.group)
-        .unwrap_or(visible[0]);
+        .or(visible.first().copied())
+        .unwrap_or_default();
+    (only, visible, current)
+}
+
+/// The items on the list page in view, in the order they are shown.
+pub(crate) fn listed(app: &App) -> Vec<scanner::NodeId> {
+    let ids = |rows: &[FileRow]| rows.iter().map(|r| r.id).collect();
+    let lists = app.lists.as_ref();
+    match app.page {
+        Page::Largest => lists.map(|l| ids(&l.largest)),
+        Page::Old => lists.map(|l| ids(&l.old)),
+        Page::Search => Some(ids(&app.found)),
+        Page::Cleanup => lists.and_then(|l| {
+            let (.., current) = cleanup_entries(app, l);
+            l.cleanup.get(current).map(|g| ids(&g.rows))
+        }),
+        Page::Duplicates => {
+            let shown = app.dupes.live.iter().take(crate::dupes::SHOWN_GROUPS);
+            let copies = shown.flat_map(|l| {
+                let group = &app.dupes.groups[l.group];
+                l.copies.iter().map(|&c| group.copies[c].id)
+            });
+            Some(copies.collect())
+        }
+        Page::Map | Page::Grew => None,
+    }
+    .unwrap_or_default()
+}
+
+pub(crate) fn cleanup<'a>(
+    app: &'a App,
+    lists: &'a lists::Lists,
+    size: cosmic::iced::Size,
+) -> Element<'a, Message> {
+    let sp = theme::spacing();
+    if lists.cleanup.is_empty() && lists.commands.is_empty() {
+        return nothing("edit-clear-all-symbolic", "Nothing to clean up");
+    }
+    let (only, visible, current) = cleanup_entries(app, lists);
     let mut groups = column::with_capacity(visible.len()).spacing(sp.space_xxxs);
     for &i in &visible {
         let line = match lists.cleanup.get(i) {

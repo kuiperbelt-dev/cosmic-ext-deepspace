@@ -96,7 +96,7 @@ pub const KEYS: &[Binding] = &[
     Binding {
         shortcut: Shortcut::Mark,
         group: GROUPS[1],
-        label: "Mark for removal, or unmark",
+        label: "Select for deleting, or deselect",
         shown: "Delete",
         chords: &[(Held::Plain, Press::Named(Named::Delete))],
     },
