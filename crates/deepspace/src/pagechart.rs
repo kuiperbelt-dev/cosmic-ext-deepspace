@@ -26,7 +26,7 @@ const VALUE_W: f32 = 84.0;
 const MAX_ROWS: usize = 6;
 const ROW_H: f32 = 24.0;
 const LEGEND_ROW: f32 = 20.0;
-const LEGEND_COLS: usize = 3;
+const LEGEND_COLS: usize = 2;
 /// Room the swatch takes before a legend name.
 const LEGEND_SWATCH: f32 = 18.0;
 /// Gap after a legend name and after its size.
@@ -82,6 +82,14 @@ struct Place {
     fill: Rectangle,
     label: Option<Anchor>,
     value: Option<Anchor>,
+    /// Where name and size are written on the piece itself.
+    inside: Option<Anchor>,
+}
+
+/// A bar's name and size, without the share that follows them.
+fn named(b: &Bar) -> String {
+    let size = b.value.split(" · ").next().unwrap_or("");
+    format!("{} {size}", b.label)
 }
 
 fn rect(x: f32, y: f32, w: f32, h: f32) -> Rectangle {
@@ -141,6 +149,7 @@ fn layout(style: Style, bars: &[Bar], size: Size) -> Vec<Place> {
                     fill: rect(x, y + row * 0.18, len, row * 0.64),
                     label: anchor(0.0, mid, label_w - 10.0, Alignment::Left),
                     value,
+                    inside: None,
                 });
             }
         }
@@ -173,6 +182,7 @@ fn layout(style: Style, bars: &[Bar], size: Size) -> Vec<Place> {
                         slot - 6.0,
                         Alignment::Center,
                     ),
+                    inside: None,
                 });
             }
         }
@@ -192,6 +202,8 @@ fn layout(style: Style, bars: &[Bar], size: Size) -> Vec<Place> {
                     fill: rect(x, top, w, bar_h),
                     label: None,
                     value: None,
+                    inside: anchor(x + w / 2.0, top + bar_h / 2.0, w - 8.0, Alignment::Center)
+                        .filter(|a| text_width(&named(b), TEXT_PX) <= a.width),
                 });
                 x += w;
             }
@@ -239,6 +251,7 @@ fn layout(style: Style, bars: &[Bar], size: Size) -> Vec<Place> {
                         Alignment::Left,
                     ),
                     value,
+                    inside: None,
                 });
             }
         }
@@ -405,6 +418,10 @@ impl canvas::Program<Message, Theme, Renderer> for PageChart {
                     let color = if strong { ink } else { dim };
                     frame.fill_text(text(shown, a.at, color, lit, a.align));
                 }
+            }
+            if let Some(a) = p.inside {
+                let color = color::text_on(fill);
+                frame.fill_text(text(named(bar), a.at, color, lit, a.align));
             }
         }
         vec![frame.into_geometry()]

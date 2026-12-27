@@ -28,6 +28,7 @@
 - The path stays on one line, with the open folder's name whole.
 - One set of words: you select items, then delete them. A group with nothing selected no longer says "0 picked".
 - The Trash group on Cleanup lists what is in the Trash and has Empty Trash….
+- The file type key gives each type's size, and wide parts of the bar carry their name.
 
 ## 0.1.3 (2026-12-25)
 
