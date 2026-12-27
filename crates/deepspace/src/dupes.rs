@@ -356,7 +356,7 @@ impl State {
             };
             let groups = &self.groups;
             let (total, covered) = counts.entry(g).or_insert_with(|| {
-                let live = groups[g].copies.iter().filter(|c| tree.is_live(c.id));
+                let live = groups[g].copies.iter().filter(|c| tree.in_place(c.id));
                 let (mut total, mut covered) = (0, 0);
                 for c in live {
                     total += 1;
@@ -364,7 +364,7 @@ impl State {
                 }
                 (total, covered)
             });
-            if !tree.is_live(pick.id) || marks.covers(tree, pick.id) || *total - *covered <= 1 {
+            if !tree.in_place(pick.id) || marks.covers(tree, pick.id) || *total - *covered <= 1 {
                 continue;
             }
             marks.add(tree, pick.id);
@@ -392,7 +392,7 @@ impl State {
                 .enumerate()
                 .filter_map(|(i, g)| {
                     let copies: Vec<usize> = (0..g.copies.len())
-                        .filter(|&c| tree.is_live(g.copies[c].id))
+                        .filter(|&c| tree.in_place(g.copies[c].id))
                         .collect();
                     (copies.len() > 1).then_some(LiveGroup {
                         group: i,
@@ -432,10 +432,10 @@ impl State {
         }
     }
 
-    /// The copies of a group that are still in the tree; a group with fewer
-    /// than two is no longer a duplicate.
+    /// The copies of a group that are still where they were found, so not in
+    /// the Trash; a group with fewer than two is no longer a duplicate.
     pub fn live_rows<'a>(&self, tree: &Tree, g: &'a Group) -> Vec<&'a FileRow> {
-        g.copies.iter().filter(|c| tree.is_live(c.id)).collect()
+        g.copies.iter().filter(|c| tree.in_place(c.id)).collect()
     }
 
     /// Whether marking `id` would leave a group with every copy marked. A
@@ -641,6 +641,19 @@ mod tests {
         assert_eq!((s.wasted, s.live_copies, s.live.len()), (20, 2, 1));
         // The survivor of the first group may be marked: nothing duplicates it.
         assert!(!s.blocked(&t, &marks, 5));
+    }
+
+    #[test]
+    fn a_copy_moved_to_the_trash_no_longer_counts() {
+        let (mut t, mut s) = setup();
+        let mut marks = Marks::default();
+        // y stands in for the Trash.
+        assert!(t.move_to(3, 2, OsStr::new("f1.2")));
+        s.tree_changed();
+        s.refresh(&t, &marks);
+        assert_eq!((s.wasted, s.live.len()), (20, 1));
+        marks.add(&t, 4);
+        assert!(s.blocked(&t, &marks, 6));
     }
 
     #[test]

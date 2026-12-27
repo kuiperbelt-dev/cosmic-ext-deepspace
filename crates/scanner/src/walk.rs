@@ -382,7 +382,7 @@ impl Shared {
     }
 }
 
-fn entry_of(md: &std::fs::Metadata) -> Entry {
+pub(crate) fn entry_of(md: &std::fs::Metadata) -> Entry {
     let ft = md.file_type();
     Entry {
         allocated: md.blocks() * 512,

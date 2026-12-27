@@ -29,6 +29,8 @@ pub struct Removed {
     /// Bytes on disk that became free: none for a move to the Trash, nor for
     /// a file that has another name.
     pub freed: u64,
+    /// Where the item lies in the Trash, when it went there and was found.
+    pub held: Option<PathBuf>,
 }
 
 /// An item as it was when it was chosen. `remove` refuses it if the item at
@@ -405,7 +407,10 @@ fn remove_unless(
             newest: None,
         }),
     }?;
-    Ok(Removed { freed })
+    let held = (how == Removal::Trash)
+        .then(|| crate::restore::held(target, &real, home, mounts))
+        .flatten();
+    Ok(Removed { freed, held })
 }
 
 /// The user's data folder, which holds the home Trash.
@@ -1248,12 +1253,40 @@ mod tests {
         fs::write(work.join("keepdir/k"), "k").unwrap();
         symlink(work.join("keepdir"), work.join("link")).unwrap();
 
-        remove(
+        // A scan from before there was a Trash.
+        let mut walk = crate::Walk::start(&base, Default::default()).unwrap();
+        walk.wait();
+        let mut tree = walk.try_tree_mut().unwrap();
+        let id = tree.find(&work.join("item")).unwrap();
+        let size = |t: &crate::Tree, id| t.size(id, crate::SizeMode::Apparent);
+        let (item, all) = (size(&tree, id), size(&tree, crate::ROOT));
+
+        let done = remove(
             &Target::of(&work.join("item")).unwrap(),
             Removal::Trash,
             &home,
         )
         .unwrap();
+        let held = done.held.unwrap();
+        assert_eq!(
+            (done.freed, &held),
+            (0, &base.join("data/Trash/files/item"))
+        );
+        assert!(crate::show_in_trash(&mut tree, id, &held));
+        assert_eq!(tree.find(&held), Some(id));
+        let trash = tree.find(&base.join("data/Trash")).unwrap();
+        assert!(size(&tree, trash) > item);
+        assert!(size(&tree, crate::ROOT) > all, "all is still there");
+        assert_eq!(crate::trash_contents(&tree, trash), [id]);
+        drop(tree);
+        // Seen from a folder without the Trash, the item is gone.
+        let mut walk = crate::Walk::start(&work, Default::default()).unwrap();
+        walk.wait();
+        assert!(!crate::show_in_trash(
+            &mut walk.try_tree_mut().unwrap(),
+            1,
+            &held
+        ));
         assert!(!work.join("item").exists());
         let trashed = base.join("data/Trash/files/item/sub/f");
         assert_eq!(fs::read_to_string(trashed).unwrap(), "payload");

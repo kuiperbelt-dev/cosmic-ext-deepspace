@@ -156,6 +156,18 @@ impl Browse {
         self.version += 1;
     }
 
+    /// Steps out of `id`, which is about to be removed or moved away: the
+    /// folder it is in takes its place, and nothing in it stays selected.
+    pub fn leave(&mut self, tree: &Tree, id: NodeId) {
+        let within = |i: NodeId| tree.ancestors(i).any(|a| a == id);
+        if within(self.center) {
+            self.center = tree.parent(id).unwrap_or(ROOT);
+        }
+        if self.selected.as_ref().is_some_and(|d| within(d.id)) {
+            self.selected = None;
+        }
+    }
+
     fn nearest_live(&self, tree: &Tree, id: NodeId) -> NodeId {
         if id as usize >= tree.len() {
             return ROOT;

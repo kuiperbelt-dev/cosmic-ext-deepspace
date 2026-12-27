@@ -313,6 +313,12 @@ impl Review {
         (!parts.is_empty()).then(|| parts.join(", "))
     }
 
+    /// What to add when something went to the Trash, where it still takes its
+    /// space.
+    pub fn trash_note(&self) -> Option<&'static str> {
+        (!self.trashed.is_empty()).then_some("Empty the Trash to free the space")
+    }
+
     /// What went to the Trash, as it was, the last moved first.
     pub fn in_the_trash(&self) -> Vec<(NodeId, Target)> {
         self.trashed
@@ -339,7 +345,7 @@ mod tests {
     use super::*;
 
     fn freed(freed: u64) -> Removed {
-        Removed { freed }
+        Removed { freed, held: None }
     }
 
     fn target(path: &str) -> Target {
@@ -636,6 +642,7 @@ mod tests {
         }
         assert!(r.quiet());
         assert_eq!(r.removed_text().unwrap(), "2 items moved to the Trash");
+        assert!(r.trash_note().is_some());
         let back: Vec<_> = r
             .in_the_trash()
             .into_iter()
@@ -669,6 +676,7 @@ mod tests {
         r.finished(&a.path, Ok(freed(0)));
         r.take_next();
         assert_eq!(r.removed_text().unwrap(), "1 item deleted");
+        assert_eq!(r.trash_note(), None);
     }
 
     #[test]

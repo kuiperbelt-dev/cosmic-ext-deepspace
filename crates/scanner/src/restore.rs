@@ -6,15 +6,22 @@
 
 use crate::fs_filter::MountTable;
 use crate::remove::{data_home, resolve, Target};
+use crate::tree::{NodeId, Tree, ROOT};
+use crate::walk::entry_of;
 use std::ffi::{CString, OsStr, OsString};
 use std::io;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{DirEntryExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
 /// Moves `target` from the Trash to where it was. The error is for the user.
 pub fn restore(target: &Target, home: &Path) -> Result<(), String> {
     let mounts = MountTable::from_proc().map_err(|_| "Could not read the list of mounted disks")?;
+    restore_from(&trashes(target, home, &mounts), target)
+}
+
+/// The Trash folders `target` may have gone to.
+fn trashes(target: &Target, home: &Path, mounts: &MountTable) -> Vec<PathBuf> {
     let mut trashes = vec![data_home(home).join("Trash")];
     if let Some(top) = mounts.mount_of(&target.path) {
         // SAFETY: getuid cannot fail.
@@ -22,7 +29,50 @@ pub fn restore(target: &Target, home: &Path) -> Result<(), String> {
         trashes.push(top.join(".Trash").join(uid.to_string()));
         trashes.push(top.join(format!(".Trash-{uid}")));
     }
-    restore_from(&trashes, target)
+    trashes
+}
+
+/// Where `target`, which was at `real`, lies in the Trash now.
+pub(crate) fn held(
+    target: &Target,
+    real: &Path,
+    home: &Path,
+    mounts: &MountTable,
+) -> Option<PathBuf> {
+    let same_number = |e: &std::fs::DirEntry| e.ino() == target.ino;
+    trashes(target, home, mounts)
+        .iter()
+        .find_map(|t| find(t, real, target, same_number))
+        .map(|(held, _)| held)
+}
+
+/// Shows item `id` of the tree at `held`, its place in the Trash. False when
+/// that is outside the scanned folder.
+pub fn show_in_trash(tree: &mut Tree, id: NodeId, held: &Path) -> bool {
+    let root = tree.root_path().to_path_buf();
+    let inside = held.strip_prefix(&root).ok().map(Path::to_path_buf);
+    let inside = inside.or_else(|| {
+        let real = root.canonicalize().ok()?;
+        held.strip_prefix(real).ok().map(Path::to_path_buf)
+    });
+    let Some((dir, name)) = inside
+        .as_deref()
+        .and_then(|p| Some((p.parent()?, p.file_name()?)))
+    else {
+        return false;
+    };
+    // The first item thrown away makes the Trash, which the scan then has not seen.
+    let mut path = root;
+    let at = dir.components().try_fold(ROOT, |above, part| {
+        let part = part.as_os_str();
+        path.push(part);
+        let known = tree.children(above).find(|&c| tree.name(c) == part);
+        known.or_else(|| {
+            let md = std::fs::symlink_metadata(&path).ok()?;
+            tree.add_item(above, part, &entry_of(&md))
+        })
+    });
+    at.is_some_and(|at| tree.move_to(id, at, name))
 }
 
 fn restore_from(trashes: &[PathBuf], target: &Target) -> Result<(), String> {
@@ -35,7 +85,10 @@ fn restore_from(trashes: &[PathBuf], target: &Target) -> Result<(), String> {
     let gone = || format!("{shown}: its folder is gone; it is still in the Trash");
     let (parent, name) = resolve(&target.path).map_err(|_| gone())?;
     let back = parent.join(&name);
-    let Some((held, info)) = trashes.iter().find_map(|t| find(t, &back, target)) else {
+    let Some((held, info)) = trashes
+        .iter()
+        .find_map(|t| find(t, &back, target, |_| true))
+    else {
         return Err(format!("{shown}: it was not found in the Trash"));
     };
     move_new(&held, &back).map_err(|e| match e.kind() {
@@ -49,11 +102,18 @@ fn restore_from(trashes: &[PathBuf], target: &Target) -> Result<(), String> {
     Ok(())
 }
 
-/// The item in `trash` that is `target`, with its info file.
-fn find(trash: &Path, back: &Path, target: &Target) -> Option<(PathBuf, PathBuf)> {
+/// The item in `trash` that is `target`, with its info file. Only entries
+/// that `worth` lets through are looked at.
+fn find(
+    trash: &Path,
+    back: &Path,
+    target: &Target,
+    worth: impl Fn(&std::fs::DirEntry) -> bool,
+) -> Option<(PathBuf, PathBuf)> {
     std::fs::read_dir(trash.join("files"))
         .ok()?
         .flatten()
+        .filter(|e| worth(e))
         .find_map(|entry| {
             let held = entry.path();
             let md = std::fs::symlink_metadata(&held).ok()?;

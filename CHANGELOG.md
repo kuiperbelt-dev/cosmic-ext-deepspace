@@ -13,6 +13,7 @@
 - Duplicates leaves out files in the Trash, so a copy there is never the one that is kept.
 - A duplicate search unticks one copy when all of them were ticked before it.
 - "Freed" counts only space that became free: nothing for a file that has another name (hard link).
+- What is moved to the Trash stays in the total and shows under Cleanup at once. The message says to empty the Trash to free the space.
 
 ## 0.1.3 (2026-12-25)
 

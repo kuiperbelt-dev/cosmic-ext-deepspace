@@ -244,7 +244,7 @@ pub struct App {
     pending_admin: Option<(Arc<Walk>, PathBuf)>,
     /// Removed items not yet taken out of the tree, because a list build
     /// was reading it; the UI thread never waits for one.
-    pending_removals: Vec<NodeId>,
+    pending_removals: Vec<(NodeId, Option<PathBuf>)>,
     /// Items put back, to be returned to the tree the same way.
     pending_restores: Vec<NodeId>,
     pub toasts: Toasts<Message>,
@@ -726,8 +726,15 @@ impl App {
         let Some(mut tree) = walk.try_tree_mut() else {
             return false;
         };
-        for id in self.pending_removals.drain(..) {
-            tree.remove(id);
+        // A scan that still runs may yet read the Trash, and would count the
+        // item twice.
+        let done = walk.progress().done;
+        for (id, held) in self.pending_removals.drain(..) {
+            self.browse.leave(&tree, id);
+            let shown = held.is_some_and(|h| done && scanner::show_in_trash(&mut tree, id, &h));
+            if !shown {
+                tree.remove(id);
+            }
         }
         for id in self.pending_restores.drain(..) {
             tree.restore(id);
@@ -749,17 +756,18 @@ impl App {
     }
 
     /// Queues what removing `id` took out of the tree: an emptied Trash
-    /// keeps its folder.
-    fn queue_removed(&mut self, id: NodeId) {
+    /// keeps its folder. `held` is the item's place in the Trash.
+    fn queue_removed(&mut self, id: NodeId, held: Option<PathBuf>) {
         let emptied = self.review.as_ref().is_some_and(|r| {
             r.how == Removal::Permanent && r.items.iter().any(|i| i.id == id && i.is_trash)
         });
         match self.walk.as_ref().filter(|_| emptied) {
             Some(walk) => {
                 let ids = scanner::trash_contents(&walk.tree(), id);
-                self.pending_removals.extend(ids);
+                self.pending_removals
+                    .extend(ids.into_iter().map(|i| (i, None)));
             }
-            None => self.pending_removals.push(id),
+            None => self.pending_removals.push((id, held)),
         }
     }
 
@@ -1175,7 +1183,7 @@ impl App {
                 r.admin_finished(result);
                 let gone: Vec<NodeId> = r.removed.iter().skip(before).copied().collect();
                 for id in gone {
-                    self.queue_removed(id);
+                    self.queue_removed(id, None);
                 }
                 self.apply_removals();
                 return self.remove_next();
@@ -1241,11 +1249,12 @@ impl App {
                     say!("{} 1 item not removed: {why}", clock());
                 }
                 let ok = result.is_ok();
+                let held = result.as_ref().ok().and_then(|r| r.held.clone());
                 if let Some(r) = &mut self.review {
                     r.finished(&path, result);
                     let id = r.items.iter().find(|i| i.target.path == path).map(|i| i.id);
                     if let (true, Some(id)) = (ok, id) {
-                        self.queue_removed(id);
+                        self.queue_removed(id, held);
                         self.apply_removals();
                     }
                 }

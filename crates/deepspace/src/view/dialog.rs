@@ -117,7 +117,8 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
             let mut body = if chosen > 0 && movable == 0 {
                 "Already in a Trash, so it can only be deleted permanently.".to_string()
             } else {
-                "Items in the Trash can be put back until the Trash is emptied.".to_string()
+                "Items in the Trash can be put back, and still take space, until it is emptied."
+                    .to_string()
             };
             if movable > 0 && movable < chosen {
                 let names: Vec<_> = r
@@ -203,6 +204,9 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                 Some(done) => format!("{done}."),
                 None => "Nothing was removed.".to_string(),
             };
+            if let Some(note) = r.trash_note() {
+                body.push_str(&format!(" {note}."));
+            }
             if let Some(e) = &r.admin_error {
                 body.push_str(&format!(" {e}"));
             }

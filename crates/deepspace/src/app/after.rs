@@ -82,9 +82,13 @@ impl App {
     }
 
     fn toast_removal(&mut self, review: &Review) -> Task<Message> {
-        let Some(text) = review.removed_text() else {
+        let Some(mut text) = review.removed_text() else {
             return Task::none();
         };
+        // On its own line: a narrow window has no room for both beside Undo.
+        if let Some(note) = review.trash_note() {
+            text.push_str(&format!("\n{note}"));
+        }
         let mut toast = Toast::new(text).duration(toaster::Duration::Long);
         let items = review.in_the_trash();
         if !items.is_empty() {
@@ -153,7 +157,7 @@ impl App {
             };
         }
         for (id, ..) in back {
-            match self.pending_removals.iter().position(|p| p == id) {
+            match self.pending_removals.iter().position(|p| p.0 == *id) {
                 Some(at) => {
                     self.pending_removals.remove(at);
                 }
@@ -376,6 +380,31 @@ mod tests {
         assert_eq!(app.note.as_deref(), Some("a: it is gone"));
         let _ = app.update(Message::Restored(app.scan_id, vec![(id, path, Ok(()))]));
         assert!(walk.tree().is_live(id));
+    }
+
+    #[test]
+    fn what_went_to_the_trash_still_counts_there_until_undo() {
+        let (dir, mut app, id) = app();
+        let walk = app.walk.clone().unwrap();
+        let total = || walk.tree().size(ROOT, scanner::SizeMode::Allocated);
+        let before = total();
+        let path = review(&mut app, id);
+        let _ = app.update(Message::ReviewGo(Removal::Trash));
+        // As the move leaves it: a Trash that the scan did not see.
+        let files = dir.path().join(".local/share/Trash/files");
+        std::fs::create_dir_all(&files).unwrap();
+        let held = files.join("a");
+        let done = scanner::Removed {
+            freed: 0,
+            held: Some(held.clone()),
+        };
+        let _ = app.update(Message::Removed(path.clone(), Ok(done)));
+        assert_eq!(walk.tree().find(&held), Some(id));
+        assert_eq!(walk.tree().find(&dir.path().join("a")), None);
+        assert!(total() >= before);
+        assert!(app.browse.selected.is_none());
+        let _ = app.update(Message::Restored(app.scan_id, vec![(id, path, Ok(()))]));
+        assert_eq!(walk.tree().find(&dir.path().join("a")), Some(id));
     }
 
     /// Two copies of one file, one of them in a folder: the last one is not

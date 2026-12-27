@@ -1,10 +1,13 @@
 //! The scanned tree: one flat node table plus one name buffer.
 //!
-//! Children of a directory occupy a contiguous id range, and ids never
-//! change. Removing an item flags it and subtracts it from its ancestors.
+//! The contents of a directory as they were read occupy a contiguous id
+//! range, and ids never change. Removing an item flags it and subtracts it
+//! from its ancestors. An item moved into another directory, such as the
+//! Trash, keeps its id and is listed among that directory's `arrived`.
 
 use crate::event::NodeKind;
 use crate::size::SizeMode;
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::ops::Range;
 use std::os::unix::ffi::OsStrExt;
@@ -84,6 +87,10 @@ pub struct Tree {
     nodes: Vec<Slot>,
     names: Vec<u8>,
     errors: Vec<(NodeId, String)>,
+    /// Items that came into a directory after it was read.
+    arrived: HashMap<NodeId, Vec<NodeId>>,
+    /// Where each moved item was read: its directory, and its name's place.
+    origins: HashMap<NodeId, (NodeId, u32, u8)>,
 }
 
 impl Tree {
@@ -93,6 +100,8 @@ impl Tree {
             nodes: vec![Slot::new(&root, 0, NO_PARENT)],
             names: Vec::new(),
             errors: Vec::new(),
+            arrived: HashMap::new(),
+            origins: HashMap::new(),
         }
     }
 
@@ -144,8 +153,13 @@ impl Tree {
         if id == ROOT || !self.is_live(id) {
             return;
         }
-        let n = &mut self.nodes[id as usize];
-        n.flags |= REMOVED;
+        self.nodes[id as usize].flags |= REMOVED;
+        self.subtract(id);
+    }
+
+    /// Takes an item's size and count out of the folders above it.
+    fn subtract(&mut self, id: NodeId) {
+        let n = &self.nodes[id as usize];
         let (allocated, apparent, count) = (n.allocated, n.apparent, n.entries + 1);
         let mut cur = n.parent;
         while cur != NO_PARENT {
@@ -157,14 +171,27 @@ impl Tree {
         }
     }
 
-    /// Takes back [`Tree::remove`]. When several were removed, take them
-    /// back newest first.
+    /// Takes back [`Tree::remove`] and [`Tree::move_to`]. When several were
+    /// removed, take them back newest first.
     pub fn restore(&mut self, id: NodeId) {
-        let n = &mut self.nodes[id as usize];
-        if n.flags & REMOVED == 0 {
-            return;
+        let origin = self.origins.remove(&id);
+        if self.is_live(id) {
+            if origin.is_none() {
+                return;
+            }
+            self.subtract(id);
         }
+        let n = &mut self.nodes[id as usize];
         n.flags &= !REMOVED;
+        if let Some((parent, name_off, name_len)) = origin {
+            (n.parent, n.name_off, n.name_len) = (parent, name_off, name_len);
+        }
+        self.add(id);
+    }
+
+    /// Adds an item's size and count to the folders above it.
+    fn add(&mut self, id: NodeId) {
+        let n = &self.nodes[id as usize];
         let (allocated, apparent, count) = (n.allocated, n.apparent, n.entries + 1);
         let mut cur = n.parent;
         while cur != NO_PARENT {
@@ -174,6 +201,59 @@ impl Tree {
             n.entries += count;
             cur = n.parent;
         }
+    }
+
+    /// Moves an item, with its contents, into the folder `dir` as `name`.
+    /// False, with nothing changed, when that is not possible.
+    pub fn move_to(&mut self, id: NodeId, dir: NodeId, name: &OsStr) -> bool {
+        let possible = id != ROOT
+            && self.is_live(id)
+            && self.is_live(dir)
+            && self.kind(dir) == NodeKind::Dir
+            && !self.ancestors(dir).any(|a| a == id);
+        let Some((name_off, name_len)) = possible.then(|| self.add_name(name)).flatten() else {
+            return false;
+        };
+        self.subtract(id);
+        let n = &mut self.nodes[id as usize];
+        let origin = (n.parent, n.name_off, n.name_len);
+        (n.parent, n.name_off, n.name_len) = (dir, name_off, name_len);
+        self.origins.entry(id).or_insert(origin);
+        let arrived = self.arrived.entry(dir).or_default();
+        if !arrived.contains(&id) {
+            arrived.push(id);
+        }
+        self.add(id);
+        true
+    }
+
+    /// Adds one item to a folder that was already read.
+    pub fn add_item(&mut self, dir: NodeId, name: &OsStr, entry: &Entry) -> Option<NodeId> {
+        let id = u32::try_from(self.nodes.len())
+            .ok()
+            .filter(|&i| i < NO_PARENT)?;
+        let (name_off, name_len) = self.add_name(name)?;
+        let mut slot = Slot::new(entry, name_off, dir);
+        slot.name_len = name_len;
+        self.nodes.push(slot);
+        self.arrived.entry(dir).or_default().push(id);
+        self.add(id);
+        Some(id)
+    }
+
+    /// Stores a name and returns its place.
+    fn add_name(&mut self, name: &OsStr) -> Option<(u32, u8)> {
+        let len = u8::try_from(name.len()).ok()?;
+        let at = u32::try_from(self.names.len()).ok()?;
+        at.checked_add(u32::from(len))?;
+        self.names.extend_from_slice(name.as_bytes());
+        Some((at, len))
+    }
+
+    /// True while the item is in the tree where the scan found it, not
+    /// removed or moved, nor in a folder that was.
+    pub fn in_place(&self, id: NodeId) -> bool {
+        self.is_live(id) && !self.ancestors(id).any(|a| self.origins.contains_key(&a))
     }
 
     /// False once the item or a folder above it has been removed.
@@ -267,16 +347,21 @@ impl Tree {
         std::iter::successors(Some(id), |&i| self.parent(i))
     }
 
-    /// Every id of a directory's contents, removed ones included.
-    pub fn child_range(&self, id: NodeId) -> Range<NodeId> {
+    /// Every id of a directory's contents as they were read, removed and
+    /// moved ones included.
+    fn child_range(&self, id: NodeId) -> Range<NodeId> {
         let n = &self.nodes[id as usize];
         n.first_child..n.first_child + n.child_count
     }
 
-    /// The contents of `id` that have not been removed, in disk order.
+    /// The contents of `id` that have not been removed, in disk order, then
+    /// what came in later.
     pub fn children(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
-        self.child_range(id)
-            .filter(|&c| self.nodes[c as usize].flags & REMOVED == 0)
+        let arrived = self.arrived.get(&id).into_iter().flatten().copied();
+        self.child_range(id).chain(arrived).filter(move |&c| {
+            let n = &self.nodes[c as usize];
+            n.flags & REMOVED == 0 && n.parent == id
+        })
     }
 
     /// The contents of `id`, largest first, then by name.
@@ -359,7 +444,8 @@ const STREAM_NODE: usize = 43;
 
 impl Tree {
     /// Writes the whole tree, removed items included, for
-    /// [`Tree::read_from`] in another process.
+    /// [`Tree::read_from`] in another process. For a tree as it was scanned:
+    /// items moved or added since are not written as such.
     pub fn write_to(&self, w: &mut impl std::io::Write) -> std::io::Result<()> {
         let root = self.root_path.as_os_str().as_bytes();
         w.write_all(STREAM_MAGIC)?;
@@ -516,6 +602,8 @@ impl Tree {
             errors.push((id, text));
         }
         Ok(Tree {
+            arrived: HashMap::new(),
+            origins: HashMap::new(),
             root_path,
             nodes,
             names,
@@ -575,6 +663,60 @@ mod tests {
         t.restore(3);
         assert!(t.is_live(3));
         assert_eq!(totals(&t), [(47, 4), (41, 2)]);
+    }
+
+    #[test]
+    fn a_moved_item_counts_where_it_is_now_and_goes_back() {
+        let totals = |t: &Tree| {
+            [ROOT, 1].map(|id| {
+                let size = |mode| t.size(id, mode);
+                (
+                    size(SizeMode::Allocated),
+                    size(SizeMode::Apparent),
+                    t.entries(id),
+                )
+            })
+        };
+        let mut t = sample();
+        let before = totals(&t);
+        // A folder the scan did not see, then `y` in it under another name.
+        let new = t
+            .add_item(ROOT, OsStr::new("new"), &entry(NodeKind::Dir, 2, 50))
+            .unwrap();
+        assert!(t.move_to(4, new, OsStr::new("y.2")));
+        assert_eq!(totals(&t), [(49, 292, 5), (11, 109, 1)]);
+        assert_eq!((t.size(new, SizeMode::Allocated), t.entries(new)), (32, 1));
+        assert_eq!(t.path(4), PathBuf::from("/r/new/y.2"));
+        assert_eq!(t.find(Path::new("/r/new/y.2")), Some(4));
+        assert_eq!(t.children(1).collect::<Vec<_>>(), [3]);
+        assert!(t.is_live(4) && !t.in_place(4) && t.in_place(3));
+
+        // Emptied: gone, and the folder stays.
+        t.remove(4);
+        assert_eq!(t.size(ROOT, SizeMode::Allocated), 19);
+        assert_eq!(t.children(new).count(), 0);
+        for _ in 0..2 {
+            t.restore(4);
+            assert_eq!(t.path(4), PathBuf::from("/r/a/y"));
+            assert!(t.in_place(4));
+            assert!(t.move_to(4, new, OsStr::new("y")));
+            assert_eq!(t.children(new).collect::<Vec<_>>(), [4], "listed once");
+        }
+        t.restore(4);
+        t.remove(new);
+        assert_eq!(totals(&t), before);
+    }
+
+    #[test]
+    fn what_cannot_move_stays_as_it_is() {
+        let mut t = sample();
+        for (id, dir) in [(ROOT, 1), (1, 1), (3, 2)] {
+            assert!(!t.move_to(id, dir, OsStr::new("n")), "{id} into {dir}");
+        }
+        t.remove(1);
+        assert!(!t.move_to(2, 1, OsStr::new("n")), "into what is gone");
+        assert_eq!(t.path(2), PathBuf::from("/r/b"));
+        assert_eq!(t.size(ROOT, SizeMode::Allocated), 6);
     }
 
     #[test]

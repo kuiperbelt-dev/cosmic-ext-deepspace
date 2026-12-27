@@ -44,7 +44,7 @@ pub use remove::{
     admin_refusal, in_trash, is_trash_folder, refusal, remove, Failure, FileState, Removal,
     Removed, Target,
 };
-pub use restore::restore;
+pub use restore::{restore, show_in_trash};
 pub use size::SizeMode;
 pub use tree::{Largest, NodeId, Tree, ROOT};
 pub use types::{
