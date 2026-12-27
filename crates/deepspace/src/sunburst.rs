@@ -135,7 +135,31 @@ impl Sunburst<'_> {
             for s in &self.browse.segments {
                 self.draw_label(frame, disk, s);
             }
+            self.name_all_small(frame, disk);
         }
+    }
+
+    /// A folder whose items are all too small to draw apart would be one
+    /// bare ring, so the ring says what it is.
+    fn name_all_small(&self, frame: &mut Frame, disk: &Disk) {
+        let (b, center) = (self.browse, self.browse.center);
+        let mut first = b.segments.iter().filter(|s| s.parent == center);
+        let (Some(s), None) = (first.next(), first.next()) else {
+            return;
+        };
+        if s.id.is_some() || s.extra.is_some() {
+            return;
+        }
+        let held = b.rows.len() + b.rest_count;
+        let text = format!("{} smaller items", crate::view::thousands(held as u64));
+        let mid = (chart::edge(s.ring as f32) + chart::edge(s.ring as f32 + 1.0)) / 2.0;
+        // Under the middle, where the ring runs level.
+        let at = disk.at((s.start + s.end) / 2.0, mid);
+        let color = color::text_on(s.color);
+        frame.fill_text(Text {
+            position: at,
+            ..label(text, LABEL_PX, cosmic::font::default(), color)
+        });
     }
 
     fn draw_label(&self, frame: &mut Frame, disk: &Disk, s: &Segment) {

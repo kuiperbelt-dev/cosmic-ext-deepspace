@@ -38,6 +38,7 @@
 - What grew shows its list without repeating it as bars.
 - "Choose a folder…" on the start page stays in view however many places are listed.
 - The middle of the chart always gives the folder's size.
+- A folder of many small items says how many on its ring.
 
 ## 0.1.3 (2026-12-25)
 
