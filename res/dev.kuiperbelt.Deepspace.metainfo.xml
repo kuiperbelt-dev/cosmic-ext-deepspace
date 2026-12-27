@@ -94,6 +94,9 @@
           <li>Ctrl+Z puts back the latest move to the Trash, Ctrl+O opens a folder, Ctrl+Q quits</li>
           <li>The remove buttons in the review are shorter, so their text is no longer cut in a narrow window</li>
           <li>About has a link to send feedback</li>
+          <li>A file with several names is counted once, and the lists say so</li>
+          <li>The message after deleting no longer covers the selection bar</li>
+          <li>What grew leaves out changes under 10 MB</li>
         </ul>
       </description>
     </release>
