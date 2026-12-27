@@ -100,8 +100,6 @@ pub fn age_band(i: usize, n: usize) -> Rgb {
     segment(hue_at(0.15 + 0.5 * i as f32 / n.max(1) as f32), 1, true)
 }
 
-/// Folders that grew, and folders that shrank.
-
 pub fn lighter(c: Rgb) -> Rgb {
     let up = |v: f32| v + (1.0 - v) * 0.3;
     Rgb(up(c.0), up(c.1), up(c.2))
