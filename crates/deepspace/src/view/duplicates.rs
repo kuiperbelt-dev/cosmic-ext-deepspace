@@ -19,7 +19,7 @@ pub(crate) fn duplicates(app: &App, size: cosmic::iced::Size) -> Element<'_, Mes
                 column::with_capacity(2)
                     .push(text::title4("Duplicate files"))
                     .push(text::caption(
-                        "In each group the oldest copy is kept and the others are picked",
+                        "In each group the oldest copy is kept and the others are selected",
                     )),
             )
             .push(controls(app));
@@ -33,6 +33,10 @@ pub(crate) fn duplicates(app: &App, size: cosmic::iced::Size) -> Element<'_, Mes
         .width(Length::Fill)
         .height(Length::Fill)
         .class(theme::Container::Card);
+    // With nothing listed there is no item to say more about.
+    if app.dupes.live.is_empty() && app.browse.selected.is_none() {
+        return list.into();
+    }
     with_details(app, list.into(), size)
 }
 
@@ -125,7 +129,7 @@ fn results(app: &App) -> Element<'_, Message> {
                 format_size(wasted)
             )));
         if g.tie {
-            head = head.push(text::caption("Same date: pick the copy to keep"));
+            head = head.push(text::caption("Same date: choose the copy to keep"));
         }
         list = list.push(container(head.align_y(Alignment::Center)).padding([
             sp.space_s,
@@ -140,7 +144,7 @@ fn results(app: &App) -> Element<'_, Message> {
     if d.live.len() > dupes::SHOWN_GROUPS {
         list = list.push(
             container(text::caption(format!(
-                "{} more, smaller groups are not listed. None of their copies are picked.",
+                "{} more, smaller groups are not listed. None of their copies are selected.",
                 groups((d.live.len() - dupes::SHOWN_GROUPS) as u64)
             )))
             .padding(sp.space_s),
@@ -197,7 +201,7 @@ fn copy_row<'a>(
     if blocked {
         tip(
             row,
-            "The last copy stays. Untick another copy first to pick this one.",
+            "The last copy stays. Deselect another copy first.",
         )
     } else {
         row

@@ -578,12 +578,12 @@ pub(crate) fn mark_button(app: &App, id: scanner::NodeId) -> Element<'_, Message
     if app.marks.has(id) {
         tip(
             button::icon(icon::from_name("list-remove-symbolic")).on_press(Message::Unmark(id)),
-            "Keep",
+            "Deselect",
         )
     } else {
         tip(
             button::icon(icon::from_name("edit-delete-symbolic")).on_press(Message::Mark(id)),
-            "Mark for removal (Delete)",
+            "Select for deleting (Delete)",
         )
     }
 }

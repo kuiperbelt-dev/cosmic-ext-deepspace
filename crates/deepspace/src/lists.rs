@@ -334,10 +334,10 @@ pub fn title(kind: CleanupKind) -> &'static str {
 
 pub fn about(kind: CleanupKind) -> &'static str {
     match kind {
-        CleanupKind::Trash => "Removed items waiting to be deleted for good.",
+        CleanupKind::Trash => "Deleted items you can still put back.",
         CleanupKind::PackageCache => "Downloaded packages that are fetched again when needed.",
         CleanupKind::AppCache => "Data apps keep to start faster. They rebuild it.",
-        CleanupKind::OldDownloads => "Downloads not changed for 90 days. Check before removing.",
+        CleanupKind::OldDownloads => "Downloads not changed for 90 days. Check before deleting.",
         CleanupKind::Build => {
             "Compiler output and installed dependencies. A rebuild makes them again."
         }

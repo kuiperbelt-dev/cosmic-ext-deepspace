@@ -26,6 +26,7 @@
 - When something can't be deleted, the title says how many, the reasons are plain, and nothing empty is left in the Trash.
 - The arrow keys and Delete work on every list. In the Overview, Delete with no row selected picks the open folder.
 - The path stays on one line, with the open folder's name whole.
+- One set of words: you select items, then delete them. A group with nothing selected no longer says "0 picked".
 
 ## 0.1.3 (2026-12-25)
 

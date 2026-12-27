@@ -646,9 +646,9 @@ impl App {
         if let Some(&first) = freed.first() {
             let name = tree.name(first).to_string_lossy();
             self.note = Some(match freed.len() - 1 {
-                0 => format!("One copy of each duplicate stays, so {name} is no longer picked."),
+                0 => format!("One copy of each duplicate stays, so {name} is no longer selected."),
                 more => format!(
-                    "One copy of each duplicate stays, so {name} and {more} more are no longer picked."
+                    "One copy of each duplicate stays, so {name} and {more} more are no longer selected."
                 ),
             });
         }
@@ -730,7 +730,7 @@ impl App {
             return;
         }
         if self.dupes.blocked(&tree, &self.marks, id) {
-            self.note = Some("One copy of each duplicate stays. Untick another copy first.".into());
+            self.note = Some("One copy of each duplicate stays. Deselect another copy first.".into());
             return;
         }
         self.marks.add(&tree, id);

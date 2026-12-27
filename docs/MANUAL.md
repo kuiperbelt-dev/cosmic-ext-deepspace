@@ -77,21 +77,21 @@ it changed. A selected file also shows a thumbnail when the system can make one.
 - **Open a terminal here** (folders and links).
 - **Show in Files**: shows it in your file manager.
 - **Copy the path**.
-- **Mark for removal**, or **Keep** to unmark it. The scanned folder itself has no such button.
+- **Select for deleting**, or **Deselect**. The scanned folder itself has no such button.
 
-Right-clicking a row in the list beside the chart also marks or unmarks it.
+Right-clicking a row opens a menu with **Select for deleting**.
 
 ## Cleanup
 
 The Cleanup page lists things in the scanned folder that can usually be removed to free space. Nothing is
-ticked for you. Pick a group on the left (from a menu in a narrow window), tick items, then [review](#removing-items) them. **Pick all** and
-**Pick none** apply to the whole group. The chart shows the size of each group; click one to show only that
+selected for you. Pick a group on the left (from a menu in a narrow window), select items, then [review](#removing-items) them. **Select all** and
+**Select none** apply to the whole group. The chart shows the size of each group; click one to show only that
 group.
 
 ![Cleanup suggestions grouped by kind](images/cleanup.png)
 
 Only what is inside the scanned folder is listed, so scan your home folder to see most of it. Read what each
-group covers before picking all of it.
+group covers before selecting all of it.
 
 | Group | What it lists |
 |---|---|
@@ -147,31 +147,31 @@ changed. The Old files page has no "changed" filter; use its chart. A filtered s
 **Clear** removes the filters. They are kept between runs, one set for each page.
 
 Click a row to select it and see it in the panel on the right, or under the list in a small window. Tick its box
-to mark it.
+to select it for deleting.
 
 ## Duplicates
 
 The Duplicates page finds files with identical content inside the scanned folder. Choose the smallest file size
 (100 KiB, 1 MiB, 10 MiB or 100 MiB; 1 MiB to start with) and press **Find duplicates**.
 
-![Groups of identical files, with all but the oldest copy ticked](images/duplicates.png)
+![Groups of identical files, with all but the oldest copy selected](images/duplicates.png)
 
 Files count as duplicates when their bytes are the same. Names and dates don't matter. Files of equal size are
 compared by a hash of their start and end, then by a hash of the whole file, then byte by byte. Symbolic links
 are ignored, and two hard links to one file are not duplicates.
 
-The search ticks copies for you:
+The search selects copies for you:
 
-- In each group the copy with the oldest change date is kept and the others are ticked.
-- If the two oldest copies have the same change time, none is ticked. Pick the ones to remove.
-- A copy that changed since the scan is not ticked.
-- The 200 groups that waste the most space are listed. Nothing in the rest is ticked.
+- In each group the copy with the oldest change date is kept and the others are selected.
+- If the two oldest copies have the same change time, none is selected. Choose the ones to delete.
+- A copy that changed since the scan is not selected.
+- The 200 groups that waste the most space are listed. Nothing in the rest is selected.
 
-Change the ticks as you like. One copy of each group has to stay: the box of the last unticked copy is grayed
-out, and a folder that would take every copy with it cannot be marked. Just before removal Deepspace checks that
+Change the selection as you like. One copy of each group has to stay: the box of the last unselected copy is grayed
+out, and a folder that would take every copy with it cannot be selected. Just before deleting Deepspace checks that
 an unmarked copy is still there and unchanged. If none is, it leaves the item alone.
 
-Ticked copies are marked like any other item. Nothing happens to them until you [review](#removing-items) them.
+Selected copies count like any other item. Nothing happens to them until you [review](#removing-items) them.
 
 ## What grew
 
@@ -186,12 +186,12 @@ The last ten scans of each folder are kept. Stopped scans and administrator scan
 
 ## Removing items
 
-Mark items with a tick box, the remove button in the panel, **Select for deleting** in the menu a right-click opens, or <kbd>Delete</kbd>.
-Marking a folder marks everything in it, including what is added to it before you remove it. A bar at the bottom
-shows how much is marked. **Clear** unmarks everything. **Review…** opens the list once the scan is done. Marks
-are forgotten when you scan again or leave the scan.
+Select items with a tick box, the trash button in the panel, **Select for deleting** in the menu a right-click opens, or <kbd>Delete</kbd>.
+Selecting a folder selects everything in it, including what is added to it before you delete it. A bar at the bottom
+shows how much is selected. **Clear** deselects everything. **Review…** opens the list once the scan is done. The selection
+stays through a new scan and ends when you leave the scan.
 
-![The review dialog listing the marked items](images/review.png)
+![The review dialog listing the selected items](images/review.png)
 
 In the review, untick anything to keep it, then choose:
 
@@ -201,8 +201,8 @@ In the review, untick anything to keep it, then choose:
 
 <kbd>Enter</kbd> moves to the Trash. It never deletes. <kbd>Esc</kbd> goes back one step.
 
-Items already in a Trash can only be deleted permanently. When everything marked is in one, that is the only
-choice; otherwise the dialog names them, and **Move to Trash** leaves them marked.
+Items already in a Trash can only be deleted permanently. When everything selected is in one, that is the only
+choice; otherwise the dialog names them, and **Move to Trash** leaves them selected.
 
 **Stop** ends a permanent deletion at once, also inside a folder; a move to the Trash finishes the item under
 way. No other item is started. Closing the window does the same.
@@ -219,7 +219,7 @@ marked, it is left alone. So is a file whose size or date changed since the scan
 `/var/tmp` if something in it changed. Other folders go with whatever is in them by then. Removal deletes a symbolic link itself, never what it points to, and does not go into
 another disk.
 
-**Never removed.** The review shows these as "Can't be removed":
+**Never removed.** The review shows these as "Can't be deleted":
 
 - your home folder and the folders above it
 - a mount point, or a folder with a disk mounted inside it
@@ -278,7 +278,7 @@ Press <kbd>Ctrl</kbd>+<kbd>?</kbd> to see this list in the app.
 | Enter or Right | Open the selected folder; in a dialog, Enter presses its main button |
 | Backspace, Left or Alt+Up | Up one folder |
 | Space | Preview the selected file |
-| Delete | Mark the selected item for removal, or unmark it |
+| Delete | Select the item for deleting, or deselect it |
 | Ctrl+F | Search |
 | Ctrl+O | Open a folder |
 | Ctrl+Z | Undo the latest move to the Trash |
@@ -325,10 +325,10 @@ filesystem data, snapshots, or deleted files a program still has open.
 **"… is a kernel filesystem (…), not disk space."** Folders such as `/proc` and `/sys` are not scanned.
 
 **"it changed since the scan; scan again"** or **"it changed since it was chosen."** The item is no longer what
-you saw. Scan again and mark it again.
+you saw. Scan again and select it again.
 
 **"something in it changed since the scan; scan again."** A download or temporary file has newer content than
-the scan saw. Scan again and look before marking it.
+the scan saw. Scan again and look before selecting it.
 
 **"it can't move to the Trash from this volume."** Choose **Delete permanently**.
 

@@ -17,7 +17,7 @@ pub(crate) fn review_bar(app: &App) -> Element<'_, Message> {
             .spacing(sp.space_s)
             .align_y(Alignment::Center)
             .push(
-                text::heading(format!("{} marked · {}", items(count), format_size(total)))
+                text::heading(format!("{} selected · {}", items(count), format_size(total)))
                     .width(Length::Fill),
             )
             .push(button::text("Clear").on_press(Message::ClearMarks))
@@ -93,18 +93,18 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
             let mut list = column::with_capacity(r.items.len()).spacing(sp.space_xxxs);
             for (i, it) in r.items.iter().enumerate() {
                 let sub = match it.refused {
-                    Some(why) => format!("Can't be removed: {why}"),
+                    Some(why) => format!("Can't be deleted: {why}"),
                     None if it.is_trash => format!(
                         "Deleting empties it, the folder stays · {}",
                         label(&it.target.path)
                     ),
                     None if it.in_trash => {
-                        format!("Already in a Trash · {}", label(&it.target.path))
+                        format!("Already in a Trash · {}", label(folder(&it.target.path)))
                     }
                     None if crate::browse::app_data(&it.target.path, &app.home) => {
                         crate::browse::APP_DATA.to_string()
                     }
-                    None => label(&it.target.path),
+                    None => label(folder(&it.target.path)),
                 };
                 let mut cb = widget::checkbox(it.keep);
                 if it.refused.is_none() {
@@ -130,12 +130,12 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                     .filter_map(|i| Some(i.target.path.file_name()?.to_string_lossy()))
                     .collect();
                 body.push_str(&format!(
-                    " Already in a Trash, so only Delete permanently removes: {}.",
+                    " Already in a Trash, so only Delete permanently deletes: {}.",
                     shortened(&names.join(", "), 120)
                 ));
             }
             let d = d
-                .title(format!("Remove {count} ({total})?"))
+                .title(format!("Delete {count} ({total})?"))
                 .body(body)
                 .control(widget::scrollable(list).height(list_height(r)))
                 .secondary_action({
@@ -216,7 +216,7 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
         Stage::Done => {
             let mut body = match r.removed_text() {
                 Some(done) => format!("{done}."),
-                None => "Nothing was removed.".to_string(),
+                None => "Nothing was deleted.".to_string(),
             };
             if let Some(note) = r.trash_note() {
                 body.push_str(&format!(" {note}."));
@@ -315,4 +315,9 @@ fn capitalized(text: &str) -> String {
     let mut letters = text.chars();
     let first = letters.next().into_iter().flat_map(char::to_uppercase);
     first.chain(letters).collect()
+}
+
+/// The folder `path` is in.
+fn folder(path: &Path) -> &Path {
+    path.parent().unwrap_or(path)
 }

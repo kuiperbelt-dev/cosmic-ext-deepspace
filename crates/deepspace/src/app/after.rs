@@ -74,7 +74,7 @@ impl App {
                 return Task::batch([toast, self.show_admin_walk(walk, &root)]);
             }
             self.note = Some(
-                "The administrator scan ended before the removal. Scan again to see the result."
+                "The administrator scan ended before you deleted. Scan again to see the result."
                     .into(),
             );
         }
@@ -487,7 +487,7 @@ mod tests {
         for (name, ask) in [
             ("a tick", Message::Mark(inside)),
             ("its folder", Message::Mark(folder)),
-            ("Pick all", Message::MarkAll(vec![inside])),
+            ("Select all", Message::MarkAll(vec![inside])),
         ] {
             app.note = None;
             let _ = app.update(ask);

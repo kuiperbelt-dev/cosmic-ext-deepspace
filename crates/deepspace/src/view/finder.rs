@@ -301,10 +301,10 @@ pub(crate) fn cleanup<'a>(
                     .push(
                         column::with_capacity(2)
                             .push(text::body(lists::title(g.kind)))
-                            .push(text::caption(format!(
-                                "{} · {picked} picked",
-                                items(g.rows.len() as u64)
-                            )))
+                            .push(text::caption(match picked {
+                                0 => items(g.rows.len() as u64),
+                                n => format!("{} · {n} selected", items(g.rows.len() as u64)),
+                            }))
                             .width(Length::Fill),
                     )
                     .push(text::heading(format_size(g.size)))
@@ -394,8 +394,8 @@ fn group_pane<'a>(app: &'a App, g: &'a lists::Group, narrow: bool) -> Element<'a
         .width(Length::Fill);
     let picks = row::with_capacity(2)
         .spacing(sp.space_xs)
-        .push(button::standard("Pick all").on_press(Message::MarkAll(ids.clone())))
-        .push(button::standard("Pick none").on_press(Message::UnmarkAll(ids)));
+        .push(button::standard("Select all").on_press(Message::MarkAll(ids.clone())))
+        .push(button::standard("Select none").on_press(Message::UnmarkAll(ids)));
     let head: Element<'a, Message> = if narrow {
         column::with_capacity(2)
             .spacing(sp.space_xs)
