@@ -23,6 +23,7 @@
 - Deleting a big folder counts the files as they go, and Stop works inside the folder.
 - After Undo the message says how many items were put back.
 - Deleted items leave the search results.
+- When something can't be deleted, the title says how many, the reasons are plain, and nothing empty is left in the Trash.
 
 ## 0.1.3 (2026-12-25)
 

@@ -95,7 +95,7 @@ pub struct Failure {
 impl Failure {
     pub(crate) fn of(e: &io::Error, name: &OsStr) -> Failure {
         Failure {
-            message: format!("{}: {}", name.to_string_lossy(), plain(e)),
+            message: format!("{}: {}", name.to_string_lossy(), reason(e)),
             denied: is_denied(e),
             newest: None,
         }
@@ -161,6 +161,14 @@ pub(crate) fn kept_by_sticky(parent: &Path, name: &OsStr) -> bool {
         Ok(sticky_blocks(&fstat(dir.as_raw_fd())?, &item))
     };
     check().unwrap_or(false)
+}
+
+/// Why something could not be removed.
+fn reason(e: &io::Error) -> String {
+    match is_denied(e) {
+        true => "you can't change this folder".into(),
+        false => plain(e),
+    }
 }
 
 /// Errors in plain words, without the `(os error N)` tail.
@@ -420,7 +428,7 @@ impl<'a> Failures<'a> {
         self.count += 1;
         self.denied &= is_denied(e);
         self.first
-            .get_or_insert_with(|| format!("{}: {}", name.to_string_lossy(), plain(e)));
+            .get_or_insert_with(|| format!("{}: {}", name.to_string_lossy(), reason(e)));
     }
 
     fn into_result(self) -> Result<u64, Failure> {
@@ -764,7 +772,7 @@ pub(crate) mod tests {
         fs::set_permissions(victim.join("locked"), fs::Permissions::from_mode(0o555)).unwrap();
         let e = rm(&victim).unwrap_err();
         fs::set_permissions(victim.join("locked"), fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(e.message, "inner: Permission denied");
+        assert_eq!(e.message, "inner: you can't change this folder");
         assert!(e.denied, "only permission stood in the way");
         assert!(victim.join("locked/inner").exists());
         assert!(!victim.join("a").exists(), "siblings are still removed");
@@ -790,7 +798,7 @@ pub(crate) mod tests {
         f.record(OsStr::new("b"), &io::Error::from_raw_os_error(libc::EBUSY));
         let e = f.into_result().unwrap_err();
         assert!(!e.denied);
-        assert_eq!(e.message, "a: Permission denied (and 1 more)");
+        assert_eq!(e.message, "a: you can't change this folder (and 1 more)");
     }
 
     #[test]

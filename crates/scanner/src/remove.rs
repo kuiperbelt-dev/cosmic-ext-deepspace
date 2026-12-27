@@ -11,7 +11,8 @@ use crate::rmtree::{
     empty_trash, kept_by_sticky, newest_mtime, plain, remove_checked, still_is, Expect, Identity,
 };
 pub use crate::rmtree::{Failure, FileState, Watch};
-use std::ffi::OsString;
+use std::collections::HashSet;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
@@ -325,6 +326,34 @@ fn can_change(dir: &Path) -> bool {
     std::io::Error::last_os_error().raw_os_error() != Some(libc::EACCES)
 }
 
+/// Names in the `files` part of a Trash folder.
+fn entries(trash: &Path) -> HashSet<OsString> {
+    let found = std::fs::read_dir(trash.join("files")).into_iter().flatten();
+    found.flatten().map(|e| e.file_name()).collect()
+}
+
+/// A move to the Trash that fails leaves the empty file or folder it had made
+/// to hold `name` there. Removes it: empty, not there `before`, and without
+/// an info file.
+fn remove_stand_ins(trash: &Path, name: &OsStr, before: &HashSet<OsString>) {
+    for held in entries(trash).difference(before) {
+        let rest = held.as_bytes().strip_prefix(name.as_bytes());
+        let ours = rest.is_some_and(|r| r.is_empty() || r.starts_with(b"."));
+        let mut info = held.clone();
+        info.push(".trashinfo");
+        if !ours || trash.join("info").join(info).exists() {
+            continue;
+        }
+        let path = trash.join("files").join(held);
+        match std::fs::symlink_metadata(&path) {
+            // Fails, as wanted, on a folder with something in it.
+            Ok(md) if md.is_dir() => drop(std::fs::remove_dir(&path)),
+            Ok(md) if md.is_file() && md.len() == 0 => drop(std::fs::remove_file(&path)),
+            _ => {}
+        }
+    }
+}
+
 fn trash_item(path: &Path) -> Result<(), String> {
     trash::delete(path).map_err(|e| trash_reason(&e))
 }
@@ -392,6 +421,9 @@ fn remove_unless(
             return Err(format!("{shown}: it is already in a Trash; delete it permanently").into());
         }
         let dev_of = |p: &Path| std::fs::metadata(p).ok().map(|m| m.dev());
+        if home_trash.starts_with(&real) {
+            return Err(format!("{shown}: this folder contains the Trash").into());
+        }
         if !trash_on_same_device(&real, &home_trash, target.dev, mounts, dev_of) {
             return Err(format!(
                 "{shown}: it can't move to the Trash from this volume; delete it permanently"
@@ -415,11 +447,26 @@ fn remove_unless(
             });
             f
         }),
-        Removal::Trash => trash(&real).map(|()| 0).map_err(|e| Failure {
-            message: format!("{shown}: {e}"),
-            denied: !can_change(&parent) || kept_by_sticky(&parent, &name),
-            newest: None,
-        }),
+        Removal::Trash => {
+            let trashes = crate::restore::trashes(target, home, mounts);
+            let before: Vec<_> = trashes.iter().map(|t| entries(t)).collect();
+            trash(&real).map(|()| 0).map_err(|e| {
+                for (t, before) in trashes.iter().zip(&before) {
+                    remove_stand_ins(t, &name, before);
+                }
+                let denied = !can_change(&parent) || kept_by_sticky(&parent, &name);
+                // A folder closed to its own user refuses the move itself.
+                let why = match denied || e == "Permission denied" {
+                    true => "you can't change this folder",
+                    false => &e,
+                };
+                Failure {
+                    message: format!("{shown}: {why}"),
+                    denied,
+                    newest: None,
+                }
+            })
+        }
     }?;
     let held = (how == Removal::Trash)
         .then(|| crate::restore::held(target, &real, home, mounts))
@@ -1049,6 +1096,26 @@ mod tests {
         assert!(remove_with(&t, Removal::Permanent, &f.home, &m, never).is_err());
         assert!(remove_with(&t, Removal::Trash, &f.home, &m, never).is_err());
         assert!(f.root.join("work/item.old/sub/f").exists());
+    }
+
+    #[test]
+    fn a_failed_trash_move_leaves_nothing_behind_in_the_trash() {
+        let f = fixture();
+        let files = data_home(&f.home).join("Trash/files");
+        fs::create_dir_all(&files).unwrap();
+        fs::write(files.join("item.old"), "").unwrap();
+        let t = Target::of(&f.root.join("work/item")).unwrap();
+        let fail = |_: &Path| {
+            fs::create_dir(files.join("item")).unwrap();
+            fs::write(files.join("item.2"), "kept").unwrap();
+            Err("could not move it".to_string())
+        };
+        remove_with(&t, Removal::Trash, &f.home, &MountTable::default(), fail).unwrap_err();
+        let mut left: Vec<_> = entries(&data_home(&f.home).join("Trash"))
+            .into_iter()
+            .collect();
+        left.sort();
+        assert_eq!(left, ["item.2", "item.old"]);
     }
 
     #[test]

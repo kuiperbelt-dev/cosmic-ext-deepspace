@@ -224,6 +224,7 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
             if let Some(e) = &r.admin_error {
                 body.push_str(&format!(" {e}"));
             }
+            let denied = r.denied().count();
             let mut failed = column::with_capacity(r.failed.len()).spacing(sp.space_xxxs);
             for (p, f) in &r.failed {
                 let name = p.file_name().map(|n| format!("{}: ", n.to_string_lossy()));
@@ -231,18 +232,37 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                     .as_deref()
                     .and_then(|n| f.message.strip_prefix(n))
                     .unwrap_or(&f.message);
+                let said = column::with_capacity(2)
+                    .push(one_line(text::body(label(p))))
+                    .push(text::caption(capitalized(why)))
+                    .width(Length::Fill);
+                let admin = (f.denied && denied == 1).then(|| {
+                    button::standard("Delete as administrator…").on_press(Message::ReviewAdmin)
+                });
                 failed = failed.push(
-                    column::with_capacity(2)
-                        .push(one_line(text::body(label(p))))
-                        .push(text::caption(why.to_string())),
+                    row::with_capacity(2)
+                        .spacing(sp.space_xxs)
+                        .align_y(Alignment::Center)
+                        .push(said)
+                        .push_maybe(admin),
                 );
             }
-            let mut d = d.title("Done, with problems").body(body);
+            let title = match r.failed.len() as u64 {
+                0 => "Done, with problems".to_string(),
+                n => {
+                    let verb = match r.how {
+                        Removal::Trash => "moved",
+                        Removal::Permanent => "deleted",
+                    };
+                    format!("{} could not be {verb}", items(n))
+                }
+            };
+            let mut d = d.title(title).body(body);
             if !r.failed.is_empty() {
                 d = d.control(widget::scrollable(failed).height(Length::Shrink));
             }
-            let denied = r.denied().count();
-            if denied > 0 {
+            // With one such item the button is on its row.
+            if denied > 1 {
                 d = d.tertiary_action(
                     button::standard(format!("Delete {} as administrator…", items(denied as u64)))
                         .on_press(Message::ReviewAdmin),
@@ -288,4 +308,11 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
             .control(widget::indeterminate_linear())
             .into(),
     }
+}
+
+/// `text` starting with a capital.
+fn capitalized(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(letters).collect()
 }

@@ -21,7 +21,7 @@ pub fn restore(target: &Target, home: &Path) -> Result<(), String> {
 }
 
 /// The Trash folders `target` may have gone to.
-fn trashes(target: &Target, home: &Path, mounts: &MountTable) -> Vec<PathBuf> {
+pub(crate) fn trashes(target: &Target, home: &Path, mounts: &MountTable) -> Vec<PathBuf> {
     let mut trashes = vec![data_home(home).join("Trash")];
     if let Some(top) = mounts.mount_of(&target.path) {
         // SAFETY: getuid cannot fail.
