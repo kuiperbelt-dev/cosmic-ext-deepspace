@@ -11,6 +11,7 @@ use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// Deepest nesting removed; each level holds one open descriptor.
 const MAX_DEPTH: usize = 4000;
@@ -61,6 +62,20 @@ impl Expect {
 #[allow(clippy::unnecessary_cast)]
 fn mtime_of(st: &libc::stat) -> u64 {
     (st.st_mtime as i64).clamp(0, i64::from(u32::MAX)) as u64
+}
+
+/// How far a removal is, and the way to stop it inside a folder.
+#[derive(Debug, Default)]
+pub struct Watch {
+    /// Files and folders removed.
+    pub removed: AtomicU64,
+    pub stop: AtomicBool,
+}
+
+impl Watch {
+    fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
 }
 
 /// Why an item was not removed.
@@ -290,10 +305,15 @@ fn newest_at(parent: RawFd, name: &CStr, dev: u64, depth: usize) -> io::Result<N
 /// Removes `name` inside the folder `parent` (a canonical path) if it is
 /// still `expect`. The message names what could not be removed and why.
 /// Returns the bytes on disk that became free.
-pub(crate) fn remove_checked(parent: &Path, name: &OsStr, expect: &Expect) -> Result<u64, Failure> {
+pub(crate) fn remove_checked(
+    parent: &Path,
+    name: &OsStr,
+    expect: &Expect,
+    watch: &Watch,
+) -> Result<u64, Failure> {
     let dir = open_dir_path(parent).map_err(|e| Failure::of(&e, name))?;
     let cname = cstr(name).map_err(|e| Failure::of(&e, name))?;
-    let mut failures = Failures::default();
+    let mut failures = Failures::new(watch);
     let r = remove_entry(
         dir.as_raw_fd(),
         &cname,
@@ -317,7 +337,12 @@ pub(crate) const TRASH_SIZES: &str = "directorysizes";
 /// what is in its parts goes, and the folder and the parts stay. A part that
 /// is a link or on another disk is left alone.
 /// Returns the bytes on disk that became free.
-pub(crate) fn empty_trash(parent: &Path, name: &OsStr, expect: Identity) -> Result<u64, Failure> {
+pub(crate) fn empty_trash(
+    parent: &Path,
+    name: &OsStr,
+    expect: Identity,
+    watch: &Watch,
+) -> Result<u64, Failure> {
     let fail = |e: io::Error| Failure::of(&e, name);
     let above = open_dir_path(parent).map_err(fail)?;
     let cname = cstr(name).map_err(fail)?;
@@ -325,7 +350,7 @@ pub(crate) fn empty_trash(parent: &Path, name: &OsStr, expect: Identity) -> Resu
     if identity(&fstat(trash.as_raw_fd()).map_err(fail)?) != expect {
         return Err(fail(changed()));
     }
-    let mut failures = Failures::default();
+    let mut failures = Failures::new(watch);
     for part in TRASH_PARTS {
         let cpart = cstr(OsStr::new(part)).map_err(fail)?;
         let r = stat_at(trash.as_raw_fd(), &cpart).and_then(|st| {
@@ -335,6 +360,10 @@ pub(crate) fn empty_trash(parent: &Path, name: &OsStr, expect: Identity) -> Resu
             }
             let dir = open_dir(trash.as_raw_fd(), &cpart)?;
             for child in list(&dir)? {
+                if failures.watch.stopped() {
+                    failures.stopped = true;
+                    break;
+                }
                 let shown = OsStr::from_bytes(child.to_bytes());
                 if let Err(e) =
                     remove_entry(dir.as_raw_fd(), &child, None, expect.dev, &mut failures, 1)
@@ -363,7 +392,10 @@ pub(crate) fn empty_trash(parent: &Path, name: &OsStr, expect: Identity) -> Resu
     failures.into_result()
 }
 
-struct Failures {
+struct Failures<'a> {
+    watch: &'a Watch,
+    /// A stop was asked for with something still to remove.
+    stopped: bool,
     count: usize,
     first: Option<String>,
     /// No failure so far had another cause than a lack of permission.
@@ -372,18 +404,18 @@ struct Failures {
     freed: u64,
 }
 
-impl Default for Failures {
-    fn default() -> Failures {
+impl<'a> Failures<'a> {
+    fn new(watch: &'a Watch) -> Failures<'a> {
         Failures {
+            watch,
+            stopped: false,
             count: 0,
             first: None,
             denied: true,
             freed: 0,
         }
     }
-}
 
-impl Failures {
     fn record(&mut self, name: &OsStr, e: &io::Error) {
         self.count += 1;
         self.denied &= is_denied(e);
@@ -392,6 +424,9 @@ impl Failures {
     }
 
     fn into_result(self) -> Result<u64, Failure> {
+        if self.stopped {
+            return Err("Stopped. Part of it is deleted; scan again to see what is left".into());
+        }
         let message = match (self.count, self.first) {
             (0, _) => return Ok(self.freed),
             (1, Some(first)) => first,
@@ -415,7 +450,7 @@ fn remove_entry(
     name: &CStr,
     expect: Option<&Expect>,
     dev: u64,
-    failures: &mut Failures,
+    failures: &mut Failures<'_>,
     depth: usize,
 ) -> io::Result<()> {
     let st = match stat_at(parent, name) {
@@ -439,6 +474,7 @@ fn remove_entry(
     let size = u64::try_from(st.st_blocks).unwrap_or(0) * 512;
     if id.kind != NodeKind::Dir {
         unlink(0)?;
+        failures.watch.removed.fetch_add(1, Ordering::Relaxed);
         // A file with another name keeps its space until the last one goes.
         if st.st_nlink <= 1 {
             failures.freed += size;
@@ -459,16 +495,21 @@ fn remove_entry(
     }
     let before = failures.count;
     for child in list(&dir)? {
+        if failures.watch.stopped() {
+            failures.stopped = true;
+            break;
+        }
         let shown = OsStr::from_bytes(child.to_bytes());
         if let Err(e) = remove_entry(dir.as_raw_fd(), &child, None, dev, failures, depth + 1) {
             failures.record(shown, &e);
         }
     }
-    if failures.count > before {
+    if failures.count > before || failures.stopped {
         // Something inside stays, so the folder cannot go.
         return Ok(());
     }
     unlink(libc::AT_REMOVEDIR)?;
+    failures.watch.removed.fetch_add(1, Ordering::Relaxed);
     failures.freed += size;
     Ok(())
 }
@@ -543,7 +584,7 @@ pub(crate) mod tests {
     }
 
     fn rm(p: &Path) -> Result<u64, Failure> {
-        remove_checked(p.parent().unwrap(), p.file_name().unwrap(), &any(id_of(p)))
+        remove_checked(p.parent().unwrap(), p.file_name().unwrap(), &any(id_of(p)), &Watch::default())
     }
 
     fn setup() -> (tempfile::TempDir, PathBuf, PathBuf) {
@@ -619,7 +660,7 @@ pub(crate) mod tests {
         fs::rename(&victim, root.join("moved")).unwrap();
         fs::create_dir(&victim).unwrap();
         fs::write(victim.join("new"), "new").unwrap();
-        let e = remove_checked(&root, OsStr::new("victim"), &any(expect)).unwrap_err();
+        let e = remove_checked(&root, OsStr::new("victim"), &any(expect), &Watch::default()).unwrap_err();
         assert!(e.message.contains("changed") && !e.denied, "{e}");
         assert!(victim.join("new").exists());
         assert!(root.join("moved/top").exists());
@@ -634,7 +675,7 @@ pub(crate) mod tests {
         fs::remove_file(root.join("thing")).unwrap();
         fs::create_dir(root.join("thing")).unwrap();
         fs::write(root.join("thing/x"), "x").unwrap();
-        assert!(remove_checked(&root, OsStr::new("thing"), &any(expect)).is_err());
+        assert!(remove_checked(&root, OsStr::new("thing"), &any(expect), &Watch::default()).is_err());
         assert!(root.join("thing/x").exists());
     }
 
@@ -645,7 +686,7 @@ pub(crate) mod tests {
         let root = d.path().canonicalize().unwrap();
         fs::rename(&victim, root.join("moved")).unwrap();
         symlink(&outside, &victim).unwrap();
-        assert!(remove_checked(&root, OsStr::new("victim"), &any(expect)).is_err());
+        assert!(remove_checked(&root, OsStr::new("victim"), &any(expect), &Watch::default()).is_err());
         outside_intact(&outside);
     }
 
@@ -701,7 +742,8 @@ pub(crate) mod tests {
     fn a_folder_on_another_device_is_never_entered() {
         let (_d, victim, _) = setup();
         let dir = open_dir_path(victim.parent().unwrap()).unwrap();
-        let mut f = Failures::default();
+        let watch = Watch::default();
+        let mut f = Failures::new(&watch);
         let name = cstr(OsStr::new("victim")).unwrap();
         let wrong_dev = id_of(&victim).dev + 1;
         let r = remove_entry(dir.as_raw_fd(), &name, None, wrong_dev, &mut f, 0);
@@ -731,16 +773,19 @@ pub(crate) mod tests {
 
     #[test]
     fn one_failure_with_another_cause_means_rights_would_not_help() {
-        let mut f = Failures::default();
+        let watch = Watch::default();
+        let mut f = Failures::new(&watch);
         f.record(OsStr::new("a"), &io::Error::from_raw_os_error(libc::EACCES));
         f.record(OsStr::new("b"), &io::Error::from_raw_os_error(libc::EACCES));
         assert!(f.into_result().unwrap_err().denied);
         // EPERM: an immutable file, which root can't remove either.
-        let mut f = Failures::default();
+        let watch = Watch::default();
+        let mut f = Failures::new(&watch);
         f.record(OsStr::new("a"), &io::Error::from_raw_os_error(libc::EACCES));
         f.record(OsStr::new("b"), &io::Error::from_raw_os_error(libc::EPERM));
         assert!(!f.into_result().unwrap_err().denied);
-        let mut f = Failures::default();
+        let watch = Watch::default();
+        let mut f = Failures::new(&watch);
         f.record(OsStr::new("a"), &io::Error::from_raw_os_error(libc::EACCES));
         f.record(OsStr::new("b"), &io::Error::from_raw_os_error(libc::EBUSY));
         let e = f.into_result().unwrap_err();
@@ -768,5 +813,26 @@ pub(crate) mod tests {
     fn errors_are_plain_words() {
         let e = io::Error::from_raw_os_error(libc::EACCES);
         assert_eq!(plain(&e), "Permission denied");
+    }
+
+    #[test]
+    fn a_removal_counts_what_it_removes_and_stops_when_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let victim = root.join("victim");
+        std::fs::create_dir(&victim).unwrap();
+        for name in ["a", "b", "c"] {
+            std::fs::write(victim.join(name), "x").unwrap();
+        }
+        let name = OsStr::new("victim");
+        let watch = Watch::default();
+        watch.stop.store(true, Ordering::Relaxed);
+        let e = remove_checked(&root, name, &any(id_of(&victim)), &watch).unwrap_err();
+        assert!(e.message.starts_with("Stopped"), "{}", e.message);
+        assert_eq!(std::fs::read_dir(&victim).unwrap().count(), 3);
+        let watch = Watch::default();
+        remove_checked(&root, name, &any(id_of(&victim)), &watch).unwrap();
+        assert!(!victim.exists());
+        assert_eq!(watch.removed.load(Ordering::Relaxed), 4);
     }
 }

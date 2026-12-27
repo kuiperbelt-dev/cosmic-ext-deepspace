@@ -10,7 +10,7 @@ use crate::fs_filter::MountTable;
 use crate::rmtree::{
     empty_trash, kept_by_sticky, newest_mtime, plain, remove_checked, still_is, Expect, Identity,
 };
-pub use crate::rmtree::{Failure, FileState};
+pub use crate::rmtree::{Failure, FileState, Watch};
 use std::ffi::OsString;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -277,9 +277,20 @@ pub(crate) fn system_refusal(p: &Path) -> Option<&'static str> {
 /// Removes the item. Nothing is removed unless [`refusal`] allows it and the
 /// item is still what `target` says. The error is for the user.
 pub fn remove(target: &Target, how: Removal, home: &Path) -> Result<Removed, Failure> {
+    remove_watched(target, how, home, &Watch::default())
+}
+
+/// [`remove`], counted in `watch` and stopped through it.
+pub fn remove_watched(
+    target: &Target,
+    how: Removal,
+    home: &Path,
+    watch: &Watch,
+) -> Result<Removed, Failure> {
     let mounts = MountTable::from_proc()
         .map_err(|e| format!("Could not read the list of mounted disks: {}", plain(&e)))?;
-    remove_with(target, how, home, &mounts, trash_item)
+    let refuse = |p: &Path| refusal(p, home, &mounts);
+    remove_unless(refuse, target, how, home, &mounts, trash_item, watch)
 }
 
 /// [`remove`] for the administrator helper: permanent, and only where
@@ -295,6 +306,7 @@ pub fn remove_as_admin(target: &Target, home: &Path) -> Result<Removed, Failure>
         home,
         &mounts,
         trash_item,
+        &Watch::default(),
     )
 }
 
@@ -328,6 +340,7 @@ fn trash_reason(e: &trash::Error) -> String {
     }
 }
 
+#[cfg(test)]
 fn remove_with(
     target: &Target,
     how: Removal,
@@ -336,7 +349,7 @@ fn remove_with(
     trash: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<Removed, Failure> {
     let refuse = |p: &Path| refusal(p, home, mounts);
-    remove_unless(refuse, target, how, home, mounts, trash)
+    remove_unless(refuse, target, how, home, mounts, trash, &Watch::default())
 }
 
 /// Removes the item unless `refuse` gives a reason against its path or
@@ -348,6 +361,7 @@ fn remove_unless(
     home: &Path,
     mounts: &MountTable,
     trash: impl FnOnce(&Path) -> Result<(), String>,
+    watch: &Watch,
 ) -> Result<Removed, Failure> {
     if let Some(why) = refuse(&target.path) {
         return Err(why.into());
@@ -390,9 +404,9 @@ fn remove_unless(
     // trash keeps it, so nothing is lost; permanent removal has no such gap.
     let freed = match how {
         Removal::Permanent if target.kind == NodeKind::Dir && is_trash_folder(&real, home) => {
-            empty_trash(&parent, &name, expect.id)
+            empty_trash(&parent, &name, expect.id, watch)
         }
-        Removal::Permanent => remove_checked(&parent, &name, &expect).map_err(|mut f| {
+        Removal::Permanent => remove_checked(&parent, &name, &expect, watch).map_err(|mut f| {
             // Only folders are newer because of the removal; anything else
             // newer than the scan saw is the user's.
             f.newest = seen.and_then(|seen| {
@@ -803,7 +817,16 @@ mod tests {
         let real = f.root.join("work/item");
         let refuse = |p: &Path| (p == real).then_some("not there");
         let m = MountTable::default();
-        let e = remove_unless(refuse, &t, Removal::Permanent, &f.home, &m, never).unwrap_err();
+        let e = remove_unless(
+            refuse,
+            &t,
+            Removal::Permanent,
+            &f.home,
+            &m,
+            never,
+            &Watch::default(),
+        )
+        .unwrap_err();
         assert_eq!(e.message, "not there");
         assert!(real.exists());
     }

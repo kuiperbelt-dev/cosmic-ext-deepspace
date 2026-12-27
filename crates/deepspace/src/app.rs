@@ -218,6 +218,10 @@ pub struct App {
     /// has changed since.
     targets: HashMap<NodeId, Target>,
     pub review: Option<Review>,
+    /// How far the removal under way is, and how many files and folders it
+    /// has to remove.
+    pub watch: Arc<scanner::Watch>,
+    pub to_remove: u64,
     /// An administrator scan is running.
     pub admin_scan: bool,
     /// The scan on screen ran with administrator rights.
@@ -827,6 +831,23 @@ impl App {
         }
     }
 
+    /// Starts counting the removal the review is about to make.
+    fn begin_watch(&mut self) {
+        let (Some(review), Some(walk)) = (&self.review, &self.walk) else {
+            return;
+        };
+        let tree = walk.tree();
+        let items = review.acting(review.how);
+        self.to_remove = items.map(|i| tree.entries(i.id) + 1).sum();
+        self.watch = Arc::default();
+    }
+
+    /// A removal is running.
+    fn removing(&self) -> bool {
+        let stage = self.review.as_ref().map(|r| &r.stage);
+        matches!(stage, Some(Stage::Removing { .. }))
+    }
+
     /// Hands the next item to a worker thread, or wraps up when none is left.
     /// The check that no duplicate group loses its last unchanged copy,
     /// made once for the items the review is removing.
@@ -879,6 +900,7 @@ impl App {
             .find(|i| i.target.path == path)
             .map_or(0, |i| i.size);
         let guard = self.removal_guard();
+        let watch = self.watch.clone();
         say!("{} removing 1 item of {size} bytes ({how:?})", clock());
         let unfinished = Unfinished::start();
         Task::perform(
@@ -888,7 +910,7 @@ impl App {
                     if let Some(why) = guard.refusal(&target.path) {
                         return Err(why.into());
                     }
-                    scanner::remove(&target, how, &home)
+                    scanner::remove_watched(&target, how, &home, &watch)
                 })
                 .await
                 .unwrap_or_else(|e| Err(e.to_string().into()))
@@ -947,7 +969,10 @@ impl App {
 
     fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Close => self.closing = true,
+            Message::Close => {
+                self.closing = true;
+                self.watch.stop.store(true, Ordering::Relaxed);
+            }
             Message::Closed => crate::leave::leave(),
             Message::Scan(path) => return self.scan(&path),
             Message::Rescan => {
@@ -1188,12 +1213,14 @@ impl App {
                 if let Some(r) = &mut self.review {
                     r.go(how);
                 }
+                self.begin_watch();
                 return self.remove_next();
             }
             Message::ReviewConfirm => {
                 if let Some(r) = &mut self.review {
                     r.confirm();
                 }
+                self.begin_watch();
                 return self.remove_next();
             }
             Message::ReviewBack => {
@@ -1204,6 +1231,7 @@ impl App {
             Message::ReviewStop => {
                 if let Some(r) = &mut self.review {
                     r.stopping = true;
+                    self.watch.stop.store(true, Ordering::Relaxed);
                 }
             }
             Message::ReviewClose => {
@@ -1634,6 +1662,8 @@ impl Application for App {
             scan_disk: None,
             targets: HashMap::new(),
             review: None,
+            watch: Arc::default(),
+            to_remove: 0,
             admin_scan: false,
             as_admin: false,
             page: Page::Map,
@@ -1748,7 +1778,7 @@ impl Application for App {
         let mut subs = vec![event::listen_with(shortcut_for)];
         if self.zoom.is_some() {
             subs.push(time::every(FRAME).map(|_| Message::Tick));
-        } else if self.scanning() || self.admin_scan {
+        } else if self.scanning() || self.admin_scan || self.removing() {
             subs.push(time::every(SCAN_REFRESH).map(|_| Message::Tick));
         }
         if self.dupes.running().is_some() {

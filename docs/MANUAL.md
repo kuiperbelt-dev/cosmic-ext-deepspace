@@ -204,7 +204,8 @@ In the review, untick anything to keep it, then choose:
 Items already in a Trash can only be deleted permanently. When everything marked is in one, that is the only
 choice; otherwise the dialog names them, and **Move to Trash** leaves them marked.
 
-**Stop** finishes the item being removed and starts no other. Closing the window does the same.
+**Stop** ends a permanent deletion at once, also inside a folder; a move to the Trash finishes the item under
+way. No other item is started. Closing the window does the same.
 
 When everything went well the dialog closes and a short message says what was done. After a move to the Trash it
 has **Undo** (also <kbd>Ctrl</kbd>+<kbd>Z</kbd> and in the **Edit** menu), which puts the items back where they were. Nothing at the old place is replaced: an item whose name

@@ -192,13 +192,24 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
             } else {
                 button::standard("Stop").on_press(Message::ReviewStop)
             };
-            let mut progress = format!("{done} of {all} done");
-            if r.how == Removal::Permanent {
-                progress.push_str(&format!(" · {} freed", format_size(r.freed)));
-            }
+            // A folder is deleted file by file; a move to the Trash is one step.
+            let inside = app.to_remove;
+            let (progress, share) = if r.how == Removal::Permanent && inside > all as u64 {
+                let gone = app.watch.removed.load(std::sync::atomic::Ordering::Relaxed);
+                let gone = gone.min(inside);
+                (
+                    format!("{} of {} files", thousands(gone), thousands(inside)),
+                    gone as f32 / inside.max(1) as f32,
+                )
+            } else {
+                (
+                    format!("{done} of {all} done"),
+                    done as f32 / all.max(1) as f32,
+                )
+            };
             d.title(format!("{verb}…"))
                 .body(progress)
-                .control(widget::determinate_linear(done as f32 / all.max(1) as f32))
+                .control(widget::determinate_linear(share).width(Length::Fill))
                 .secondary_action(stop)
                 .into()
         }
