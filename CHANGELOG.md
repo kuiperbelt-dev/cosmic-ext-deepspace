@@ -30,6 +30,7 @@
 - The Trash group on Cleanup lists what is in the Trash and has Empty Trash….
 - The file type key gives each type's size, and wide parts of the bar carry their name.
 - Sizes are in KB, MB and GB, as in COSMIC Files.
+- During a scan the other pages show its progress.
 
 ## 0.1.3 (2026-12-25)
 

@@ -38,7 +38,23 @@ pub(crate) fn browse(app: &App) -> Element<'_, Message> {
                     col.push(list).into()
                 }
             }
-            page => finder(app, page, size),
+            page => {
+                let found = finder(app, page, size);
+                match app.progress.filter(|p| !p.done && app.scanning()) {
+                    // The other pages wait for the scan, so they show how it goes.
+                    Some(p) => column::with_capacity(2)
+                        .spacing(sp.space_xs)
+                        .push(found)
+                        .push(
+                            column::with_capacity(2)
+                                .spacing(sp.space_xxxs)
+                                .push(scan_bar(&app.bar))
+                                .push(text::caption(format!("Scanning… {}", items(p.entries)))),
+                        )
+                        .into(),
+                    None => found,
+                }
+            }
         };
         // A page list beside the page already keeps its own distance.
         let left = if app.shape().sidebar == Sidebar::Beside {
