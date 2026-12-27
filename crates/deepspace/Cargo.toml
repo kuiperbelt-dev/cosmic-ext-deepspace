@@ -12,6 +12,8 @@ path = "src/main.rs"
 [dependencies]
 # Menus, drawer, sidebar, search box and empty page, the same in every app (vendor/README.md).
 cosmic-ext-parts = { path = "../../vendor/cosmic-ext-parts" }
+# Takes along what went by the app's earlier ID.
+cosmic-ext-new-id = { path = "../../vendor/cosmic-ext-parts/new-id" }
 scanner = { path = "../scanner" }
 # single-instance: without it, libcosmic drops all text from input methods.
 libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["winit", "wayland", "tokio", "multi-window", "xdg-portal", "about", "single-instance"] }
@@ -32,4 +34,7 @@ crc32fast = "1"
 [dev-dependencies]
 cosmic-ext-parts = { path = "../../vendor/cosmic-ext-parts", features = ["screen"] }
 tempfile = "3"
+# Two ends of a socket stand in for the session bus.
+zbus = { version = "5", default-features = false, features = ["tokio", "p2p"] }
+tokio = { version = "1", features = ["net"] }
 proptest = "1"

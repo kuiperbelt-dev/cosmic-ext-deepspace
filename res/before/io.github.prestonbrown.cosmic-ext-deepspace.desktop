@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Deepspace
+Exec=cosmic-ext-deepspace %f
+Icon=dev.kuiperbelt.Deepspace
+Terminal=false
+NoDisplay=true

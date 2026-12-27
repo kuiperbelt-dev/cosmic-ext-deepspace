@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: CC0-1.0 -->
 <component type="desktop-application">
-  <id>io.github.prestonbrown.cosmic-ext-deepspace</id>
+  <id>dev.kuiperbelt.Deepspace</id>
+  <replaces><id>io.github.prestonbrown.cosmic-ext-deepspace</id></replaces>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
 
@@ -28,43 +29,43 @@
     </ul>
   </description>
 
-  <launchable type="desktop-id">io.github.prestonbrown.cosmic-ext-deepspace.desktop</launchable>
+  <launchable type="desktop-id">dev.kuiperbelt.Deepspace.desktop</launchable>
 
   <screenshots>
     <screenshot type="default">
       <caption>A folder as a ring chart beside its largest items</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/main/docs/images/overview.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-deepspace/main/docs/images/overview.png</image>
     </screenshot>
     <screenshot>
       <caption>The same folder as a treemap</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/main/docs/images/treemap.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-deepspace/main/docs/images/treemap.png</image>
     </screenshot>
     <screenshot>
       <caption>Cleanup suggestions</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/main/docs/images/cleanup.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-deepspace/main/docs/images/cleanup.png</image>
     </screenshot>
     <screenshot>
       <caption>The largest files, by type</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/main/docs/images/largest.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-deepspace/main/docs/images/largest.png</image>
     </screenshot>
     <screenshot>
       <caption>Duplicate files, with all but the oldest copy ticked</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/main/docs/images/duplicates.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-deepspace/main/docs/images/duplicates.png</image>
     </screenshot>
     <screenshot>
       <caption>Folders that changed since the last scan</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/main/docs/images/grew.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-deepspace/main/docs/images/grew.png</image>
     </screenshot>
     <screenshot>
       <caption>Marked items are reviewed before removal</caption>
-      <image>https://raw.githubusercontent.com/prestonbrown/cosmic-ext-deepspace/main/docs/images/review.png</image>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-deepspace/main/docs/images/review.png</image>
     </screenshot>
   </screenshots>
 
-  <url type="homepage">https://github.com/prestonbrown/cosmic-ext-deepspace</url>
-  <url type="help">https://github.com/prestonbrown/cosmic-ext-deepspace/blob/main/docs/MANUAL.md</url>
-  <url type="bugtracker">https://github.com/prestonbrown/cosmic-ext-deepspace/issues</url>
-  <url type="vcs-browser">https://github.com/prestonbrown/cosmic-ext-deepspace</url>
+  <url type="homepage">https://github.com/kuiperbelt-dev/cosmic-ext-deepspace</url>
+  <url type="help">https://github.com/kuiperbelt-dev/cosmic-ext-deepspace/blob/main/docs/MANUAL.md</url>
+  <url type="bugtracker">https://github.com/kuiperbelt-dev/cosmic-ext-deepspace/issues</url>
+  <url type="vcs-browser">https://github.com/kuiperbelt-dev/cosmic-ext-deepspace</url>
 
   <content_rating type="oars-1.1"/>
 
@@ -78,12 +79,14 @@
 
   <provides>
     <binary>cosmic-ext-deepspace</binary>
+    <id>io.github.prestonbrown.cosmic-ext-deepspace</id>
   </provides>
 
   <releases>
     <release version="0.1.5" date="2026-12-27">
       <description>
         <ul>
+          <li>New icon color, and a new app ID; a dock pin and a choice to open folders with Deepspace keep working</li>
           <li>Menus are at the left of the window top: File, Edit and View, with each entry's key</li>
           <li>Keyboard shortcuts and About open beside the page where there is room</li>
           <li>The list of pages is a sidebar like COSMIC's own, and can be reached with Tab</li>

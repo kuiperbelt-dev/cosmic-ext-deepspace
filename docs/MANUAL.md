@@ -71,7 +71,7 @@ space in use that the scan did not see. This needs **Size on disk**.
 The panel above the list describes the selected item, or the folder in view: size, path, item count and the date
 it changed. A selected file also shows a thumbnail when the system can make one. The buttons under it:
 
-- **Preview** (files): opens [Previewer](https://github.com/prestonbrown/cosmic-ext-previewer), if it is
+- **Preview** (files): opens [Previewer](https://github.com/kuiperbelt-dev/cosmic-ext-previewer), if it is
   installed.
 - **Open** (files): opens it in its default app.
 - **Open a terminal here** (folders and links).
@@ -353,7 +353,7 @@ not allowed, or no polkit agent is running in your session.
 **"The helper program … was not found."** The package is incomplete; install it again.
 
 **"Previews need the Previewer app."** Install
-[cosmic-ext-previewer](https://github.com/prestonbrown/cosmic-ext-previewer), or use **Open**.
+[cosmic-ext-previewer](https://github.com/kuiperbelt-dev/cosmic-ext-previewer), or use **Open**.
 
 **No thumbnails for videos or PDFs.** Install `bubblewrap` and a thumbnailer for that file type. Thumbnail
 programs run only inside `bubblewrap`.

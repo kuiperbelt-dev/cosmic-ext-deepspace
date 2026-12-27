@@ -10,9 +10,9 @@ import math
 import pathlib
 import sys
 
-APP_ID = "io.github.prestonbrown.cosmic-ext-deepspace"
+APP_ID = "dev.kuiperbelt.Deepspace"
 WHITE, PALE, INK = "#f4f7fd", "#c3cee6", "#16213f"
-TOP, BOTTOM, ACCENT = "#7a4cd6", "#2e1466", "#ffab8f"
+TOP, BOTTOM, ACCENT = "#209db6", "#0b3e4f", "#ffab8f"
 MOON_LEFT = (26.5, 99.2)
 
 

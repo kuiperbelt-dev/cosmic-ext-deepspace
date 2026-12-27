@@ -1,5 +1,5 @@
 name := 'cosmic-ext-deepspace'
-export APPID := 'io.github.prestonbrown.cosmic-ext-deepspace'
+export APPID := 'dev.kuiperbelt.Deepspace'
 
 rootdir := ''
 prefix := '/usr'
@@ -15,6 +15,9 @@ man-dst := base-dir / 'share' / 'man' / 'man1' / (name + '.1')
 
 icon-symbolic-src := 'res' / (APPID + '-symbolic.svg')
 icon-symbolic-dst := base-dir / 'share' / 'icons' / 'hicolor' / 'symbolic' / 'apps' / (APPID + '-symbolic.svg')
+
+# The entry under the ID the app had before, so a dock pin and a "default app" choice still start it.
+before-id := 'io.github.prestonbrown.cosmic-ext-deepspace'
 
 default: build-release
 
@@ -50,12 +53,14 @@ third-party:
 validate:
     appstreamcli validate --no-net res/{{APPID}}.metainfo.xml
     desktop-file-validate res/{{APPID}}.desktop
+    desktop-file-validate res/before/{{before-id}}.desktop
 
 install:
     install -Dm0755 {{release-dir}}/{{name}} {{base-dir}}/bin/{{name}}
     install -Dm0755 {{release-dir}}/dspace-scan {{helper-dir}}/dspace-scan
     install -Dm0755 {{release-dir}}/dspace-remove {{helper-dir}}/dspace-remove
     install -Dm0644 res/{{APPID}}.desktop {{base-dir}}/share/applications/{{APPID}}.desktop
+    install -Dm0644 res/before/{{before-id}}.desktop {{base-dir}}/share/applications/{{before-id}}.desktop
     install -Dm0644 res/{{APPID}}.metainfo.xml {{base-dir}}/share/metainfo/{{APPID}}.metainfo.xml
     install -Dm0644 res/{{APPID}}.svg {{base-dir}}/share/icons/hicolor/scalable/apps/{{APPID}}.svg
     install -Dm0644 res/{{APPID}}.policy {{base-dir}}/share/polkit-1/actions/{{APPID}}.policy
@@ -66,6 +71,7 @@ uninstall:
     rm -f {{base-dir}}/bin/{{name}} {{helper-dir}}/dspace-scan {{helper-dir}}/dspace-remove
     rm -f {{base-dir}}/share/applications/{{APPID}}.desktop {{base-dir}}/share/metainfo/{{APPID}}.metainfo.xml
     rm -f {{base-dir}}/share/icons/hicolor/scalable/apps/{{APPID}}.svg {{base-dir}}/share/polkit-1/actions/{{APPID}}.policy
+    rm -f {{base-dir}}/share/applications/{{before-id}}.desktop
     rm -f {{man-dst}} {{icon-symbolic-dst}}
 
 vendor:

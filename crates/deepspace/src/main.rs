@@ -16,6 +16,7 @@ struct Args {
 }
 
 fn main() -> cosmic::iced::Result {
+    deepspace::keep_default_app();
     let args = Args::parse();
     let settings = cosmic::app::Settings::default()
         .size(Size::new(1180.0, 780.0))
