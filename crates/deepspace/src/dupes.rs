@@ -78,6 +78,7 @@ pub struct Guard {
     groups: Guards,
     /// The items about to be removed.
     removing: HashSet<PathBuf>,
+    /// By group: its place in memory, as two searches number theirs alike.
     checked: Mutex<HashMap<usize, bool>>,
 }
 
@@ -114,9 +115,9 @@ impl Guard {
         })
     }
 
-    fn has_keeper(&self, g: &GroupGuard) -> bool {
+    fn has_keeper(&self, g: &Arc<GroupGuard>) -> bool {
         let mut checked = self.checked.lock().unwrap_or_else(PoisonError::into_inner);
-        *checked.entry(g.id).or_insert_with(|| {
+        *checked.entry(Arc::as_ptr(g) as usize).or_insert_with(|| {
             g.copies.iter().any(|(path, found)| {
                 let removed = path.ancestors().any(|a| self.removing.contains(a));
                 !removed && found.is_some() && Identity::of(path) == *found

@@ -29,6 +29,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 mod after;
+mod kept;
 use after::Undo;
 
 /// How often a running scan is shown again.
@@ -256,7 +257,9 @@ pub struct App {
     /// was reading it; the UI thread never waits for one.
     pending_removals: Vec<(NodeId, Option<PathBuf>)>,
     /// What was marked before a new scan, to mark again when it is done.
-    marks_to_keep: Vec<PathBuf>,
+    marks_to_keep: Vec<kept::Kept>,
+    /// Duplicate groups of picks that came through a new scan.
+    carried: HashMap<PathBuf, Arc<dupes::GroupGuard>>,
     /// Items put back, to be returned to the tree the same way.
     pending_restores: Vec<NodeId>,
     pub toasts: Toasts<Message>,
@@ -366,7 +369,7 @@ impl App {
             Ok(walk) => {
                 self.as_admin = false;
                 let root = walk.tree().root_path().to_path_buf();
-                let keep = self.marked_paths(&root);
+                let keep = self.kept(&root);
                 let shown = self.show_walk(Arc::new(walk));
                 self.marks_to_keep = keep;
                 // Even a scan that is over already is finished by a tick.
@@ -390,33 +393,6 @@ impl App {
                 }
             }
         }
-    }
-
-    /// The user's marked items that a scan of `root` will read, waiting
-    /// ones included.
-    fn marked_paths(&self, root: &Path) -> Vec<PathBuf> {
-        let Some(walk) = &self.walk else {
-            return Vec::new();
-        };
-        let tree = walk.tree();
-        let marked = self.dupes.own_marks(&self.marks).map(|id| tree.path(id));
-        marked
-            .chain(self.marks_to_keep.iter().cloned())
-            .filter(|p| p.starts_with(root))
-            .collect()
-    }
-
-    /// Marks again what was marked before this scan and is still there.
-    fn keep_marks(&mut self) {
-        let Some(walk) = self.walk.clone() else {
-            return;
-        };
-        let paths = std::mem::take(&mut self.marks_to_keep);
-        let ids: Vec<NodeId> = {
-            let tree = walk.tree();
-            paths.iter().filter_map(|p| tree.find(p)).collect()
-        };
-        ids.into_iter().for_each(|id| self.mark(id));
     }
 
     /// Works out on a worker what a scan of `root` should reach: a disk
@@ -466,6 +442,7 @@ impl App {
             self.search_gen += 1;
             self.marks.clear();
             self.marks_to_keep.clear();
+            self.carried.clear();
             self.targets.clear();
             self.pending_removals.clear();
             self.pending_restores.clear();
@@ -768,6 +745,9 @@ impl App {
     fn unmark(&mut self, id: NodeId) {
         self.marks.remove(id);
         self.dupes.forget_premark(id);
+        if let Some(t) = self.targets.get(&id) {
+            self.carried.retain(|p, _| !p.starts_with(&t.path));
+        }
     }
 
     fn open_review(&mut self, ids: &[NodeId]) {
@@ -881,7 +861,7 @@ impl App {
             .iter()
             .flat_map(|r| r.acting(r.how).map(|i| i.target.path.clone()))
             .collect();
-        let g = Arc::new(dupes::Guard::new(self.dupes.guards.clone(), removing));
+        let g = Arc::new(dupes::Guard::new(self.guard_groups(), removing));
         self.guard = Some(g.clone());
         g
     }
@@ -1027,6 +1007,7 @@ impl App {
                 };
                 self.marks.clear();
                 self.marks_to_keep.clear();
+                self.carried.clear();
                 self.targets.clear();
                 return self.load_disks();
             }
@@ -1623,7 +1604,14 @@ fn home() -> PathBuf {
 /// The item at `path` as a removal target, refused when it is no longer the
 /// kind and (for a file) the modification time the scan saw.
 pub fn current_target(path: &Path, kind: NodeKind, mtime: u64) -> std::io::Result<Target> {
-    let t = Target::of(path)?;
+    let mut t = Target::of(path)?;
+    if t.kind != NodeKind::Dir {
+        let md = std::fs::symlink_metadata(path)?;
+        t.file = Some(scanner::FileState {
+            size: md.len(),
+            mtime: mtime_of(path).unwrap_or_default(),
+        });
+    }
     // A folder's time moves whenever its contents do, as a cache's does all
     // day, so only a file's time has to match.
     let same_time = t.kind != NodeKind::File || mtime_of(path) == Some(mtime);
@@ -1739,6 +1727,7 @@ impl Application for App {
             pending_removals: Vec::new(),
             pending_restores: Vec::new(),
             marks_to_keep: Vec::new(),
+            carried: HashMap::new(),
             toasts: Toasts::new(Message::CloseToast),
             undo: Vec::new(),
             undo_count: 0,

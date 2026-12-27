@@ -191,7 +191,8 @@ The last ten scans of each folder are kept. Stopped scans and administrator scan
 Select items with a tick box, the trash button in the panel, **Select for deleting** in the menu a right-click opens, or <kbd>Delete</kbd>.
 Selecting a folder selects everything in it, including what is added to it before you delete it. A bar at the bottom
 shows how much is selected. **Clear** deselects everything. **Review…** opens the list once the scan is done. The selection
-stays through a new scan and ends when you leave the scan.
+stays through a new scan for every item that is
+still the same, and ends when you leave the scan. An item that changed is dropped from it, and Deepspace says so.
 
 ![The review dialog listing the selected items](images/review.png)
 
@@ -327,7 +328,7 @@ filesystem data, snapshots, or deleted files a program still has open.
 **"… is a kernel filesystem (…), not disk space."** Folders such as `/proc` and `/sys` are not scanned.
 
 **"it changed since the scan; scan again"** or **"it changed since it was chosen."** The item is no longer what
-you saw. Scan again and select it again.
+you saw. Scan again, look at it, and select it again.
 
 **"something in it changed since the scan; scan again."** A download or temporary file has newer content than
 the scan saw. Scan again and look before selecting it.
