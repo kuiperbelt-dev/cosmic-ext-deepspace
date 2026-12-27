@@ -16,7 +16,7 @@ use cosmic::iced::keyboard;
 use cosmic::iced::widget::canvas::Cache;
 use cosmic::iced::{event, time, window, Subscription};
 use cosmic::widget::about::About;
-use cosmic::widget::toaster::{ToastId, Toasts};
+use cosmic::widget::toaster::{self, ToastId, Toasts};
 use cosmic::{Application, Element};
 use cosmic_ext_parts::drawer;
 use cosmic_ext_parts::menus::Menus;
@@ -1878,7 +1878,7 @@ impl Application for App {
 
     fn view(&self) -> Element<'_, Message> {
         let shape = self.shape();
-        let content = view::window(self);
+        let content = toaster::toaster(&self.toasts, view::window(self));
         let open = self.drawer.map(|d| view::drawer(self, d));
         drawer::with(content, open, shape.drawer)
     }

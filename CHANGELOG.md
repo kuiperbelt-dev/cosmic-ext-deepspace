@@ -31,7 +31,6 @@
 - The file type key gives each type's size, and wide parts of the bar carry their name.
 - Sizes are in KB, MB and GB, as in COSMIC Files.
 - During a scan the other pages show its progress.
-- The message after deleting no longer covers the bars at the bottom.
 - The line under the list says when the scan was made, in place of how long it took; "Size on disk" no longer looks like a link.
 - "Clear" shows only when a filter is set.
 - A folder that is gone says so, and the start page still lists the disks.
