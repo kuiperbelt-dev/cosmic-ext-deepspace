@@ -1,82 +1,90 @@
+<img src="https://kuiperbelt.dev/img/app-deepspace.svg" alt="" width="96" align="right">
+
 # Deepspace
 
-Deepspace is a disk usage viewer for the COSMIC desktop. It shows what fills a folder or a disk, suggests what
-could be removed, and removes only what you pick and review.
+Out of disk space? Find out what's eating it and get it back, with the same kind of charts you already know from the Mac or Windows.
+
+[Manual](docs/MANUAL.md) · [kuiperbelt.dev/deepspace](https://kuiperbelt.dev/deepspace/) · [What's new](CHANGELOG.md)
 
 ![A folder as a ring chart beside its largest items](docs/images/overview.png)
 
-The [manual](docs/MANUAL.md) explains each task, including exactly what each cleanup group removes.
-
-## What it does
-
-- Scans a folder or a whole disk and shows it as a ring chart or a treemap beside a list of the largest items.
-- Suggests cleanups: caches, build folders, old downloads, leftovers of removed Flatpak apps and the Trash.
-- Lists the largest and the old files, searches by name, and shows what grew since the last scan.
-- Finds duplicate files by comparing their bytes. Where one copy is oldest, it selects the others.
-- Moves items to the Trash, with Undo, or deletes them permanently after a second confirmation.
-- Scans, and deletes, with the administrator password where your account is not allowed to.
+It also suggests what you can probably do without: caches, build folders, old downloads and what removed Flatpak apps left behind. It finds duplicate files, and shows what grew since the last time you looked. Nothing goes away until you've picked it and seen the list.
 
 ## Install
 
-On Ubuntu 24.04, Debian 13 or another system that uses .deb packages, download the `.deb` from the
-[releases page](https://github.com/kuiperbelt-dev/cosmic-ext-deepspace/releases) and install it:
+Add my package source once, and you get updates with the rest of your system:
 
 ```sh
-sudo apt install ./cosmic-ext-deepspace_0.1.5_amd64.deb
+curl -LO https://apt.kuiperbelt.dev/kuiperbelt-archive.deb
+sudo apt install ./kuiperbelt-archive.deb
+sudo apt update
+sudo apt install cosmic-ext-deepspace
 ```
 
-The release page also has `SHA256SUMS`. The package recommends `bubblewrap` (for thumbnails) and `pkexec` (for
-administrator scans and deletes), and suggests `cosmic-ext-previewer` (for previews). To remove it, run
-`sudo apt remove cosmic-ext-deepspace`.
+After that all my apps are in COSMIC Store too.
 
-## Using it
+If you'd rather not add it, download the `.deb` from the [releases page](https://github.com/kuiperbelt-dev/cosmic-ext-deepspace/releases), open a terminal in the folder it's in, and run:
 
-Start Deepspace from the app library, or run `cosmic-ext-deepspace FOLDER`. Click a disk or folder, open
-folders in the chart, and select what you want gone with the trash button, a tick box or <kbd>Delete</kbd>. **Review…** lists the
-selected items before anything happens. <kbd>Ctrl</kbd>+<kbd>?</kbd> shows the keys.
+```sh
+sudo apt install ./cosmic-ext-deepspace_*_amd64.deb
+```
 
-## Where data is stored
+It's for Pop!_OS, Ubuntu 24.04 or newer, and Debian 13, on 64-bit Intel and AMD processors. Deepspace is made for COSMIC.
 
-| Where | What |
-|---|---|
-| `~/.local/state/deepspace/recents.json` | The last eight folders you scanned |
-| `~/.local/state/deepspace/history/` | Folder names and sizes from the last ten scans of each folder |
-| `~/.local/state/deepspace/prefs.json` | Chart and filter choices |
-| `~/.cache/thumbnails/` | Thumbnails, shared with other apps |
+If you also install [Previewer](https://github.com/kuiperbelt-dev/cosmic-ext-previewer), you can look into a file before you delete it.
 
-`XDG_STATE_HOME` and `XDG_CACHE_HOME` are followed, and `DEEPSPACE_STATE_DIR` moves the first three. The app's
-log on standard error holds counts, sizes and kinds of errors, not file or folder names.
+## First steps
 
-## What it connects to
+Open Deepspace and click a disk or your home folder. Click a folder in the chart to go into it, and the middle of the chart to go back up.
 
-Nothing on the network. It uses the session D-Bus to reach the folder chooser, your file manager and
-Previewer, and `pkexec` for administrator work.
+Select what you want gone with the tick boxes or the Delete key, then press **Review…**. **Move to Trash** can be undone. The space comes back when you empty the Trash, or right away if you choose **Delete permanently…**.
+
+**Cleanup** in the sidebar has the suggestions. [The manual](docs/MANUAL.md#cleanup) says exactly what each group is, so have a look before you select all of one. Ctrl+? lists the keys.
 
 ## Known limits
 
-- Linux only, with .deb packages for amd64.
+- Cleanup and Duplicates only look inside the folder you scanned.
+- Some things are better removed by the program that made them, such as Docker images or old kernels. Deepspace shows you the command and leaves running it to you.
+- System folders can't be deleted, not even as administrator.
+- No packages for ARM.
+- English only.
 
-## Building
+## Privacy and files
 
-You need a Rust toolchain that supports edition 2024, `just`, `pkg-config`, `libxkbcommon-dev` and
-`libwayland-dev`.
+Deepspace doesn't collect anything and makes no network connections.
+
+| Where | What |
+|---|---|
+| `~/.local/state/deepspace/history/` | Folder names and sizes from the last ten scans of each folder |
+| `~/.local/state/deepspace/recents.json` | The folders you scanned last |
+| `~/.local/state/deepspace/prefs.json` | Settings |
+
+It asks for the administrator password when you scan or delete something your account isn't allowed to.
+
+## Build it yourself
+
+You need a current stable [Rust](https://rustup.rs) and these packages:
 
 ```sh
+sudo apt install build-essential just pkg-config libxkbcommon-dev libwayland-dev
 git clone https://github.com/kuiperbelt-dev/cosmic-ext-deepspace
 cd cosmic-ext-deepspace
-just                                      # release build
-target/release/cosmic-ext-deepspace       # run it
-just check                                # format, clippy and tests
-sudo just install                         # install under /usr
+just build-release
+sudo just install
 ```
 
-`just package` builds a .deb, and `tools/check-deb-local.sh` builds one for Ubuntu 24.04 in a container and
-checks it on Ubuntu 24.04 and Debian 13.
+`tools/build-deb.sh` makes the `.deb`. Run it on Ubuntu 24.04 with Rust installed; it gets the rest with `apt`.
+
+## Feedback and contributing
+
+My apps don't phone home, so I only know what you tell me. What broke, what's missing, what gets on your nerves? [Send feedback](https://kuiperbelt.dev/feedback/) or open an [issue](https://github.com/kuiperbelt-dev/cosmic-ext-deepspace/issues). Tell me if you like something, too.
+
+If you like to tinker, it's all here. Take Deepspace apart, build your own version, send me a pull request. [docs/DESIGN.md](docs/DESIGN.md) explains how it works inside.
 
 ## License
 
-GPL-3.0-or-later. The built program links two GPL-3.0-only crates from libcosmic, so the binary is distributed
-under GPL-3.0. Licenses of the crates it is built from are in `THIRD-PARTY-LICENSES.md`.
+[GPL-3.0-or-later](LICENSE). [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) lists everything built into it.
 
-COSMIC is a trademark of System76, Inc. Deepspace is an independent project and is not affiliated with or
-endorsed by System76.
+COSMIC is a trademark of System76, Inc. Deepspace is an independent project and is not affiliated with or endorsed by System76.
+
+This project was written with substantial help from AI coding tools, and reviewed and tested by a human.
