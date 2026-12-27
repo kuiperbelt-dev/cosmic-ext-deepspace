@@ -37,6 +37,7 @@ const TOOLS: &[&str] = &[
     "journalctl",
     "apt",
     "apt-get",
+    "dnf",
     "snap",
 ];
 
@@ -413,12 +414,23 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
             sum(journal),
         );
     }
-    if (f.has("apt") || f.has("apt-get")) && !f.other_kernels.is_empty() {
+    // Debian can have dnf installed too; its packages are apt's all the same.
+    let apt_system = f.has("apt") || f.has("apt-get");
+    let dnf_system = f.has("dnf") && !apt_system;
+    if apt_system && !f.other_kernels.is_empty() {
         add(
             "Old kernels",
             "Kernel versions other than the running one that apt no longer needs.",
             "sudo apt autoremove --purge",
             sum(old_kernel_nodes(tree, dirs)),
+        );
+    }
+    if dnf_system && f.other_kernels.len() > 1 {
+        add(
+            "Old kernels",
+            "Kernel versions older than the two newest.",
+            "sudo dnf remove --oldinstallonly --limit=2",
+            None,
         );
     }
     if !f.disabled_snaps.is_empty() {
@@ -436,7 +448,7 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
         );
     }
     let apt = dirs_in_tree(&[root.join("var/cache/apt/archives")]);
-    if f.has("apt-get") || f.has("apt") {
+    if apt_system {
         add(
             "Downloaded apt packages",
             "Package files apt keeps after installing.",
@@ -444,7 +456,25 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
             sum(apt),
         );
     }
+    if dnf_system {
+        add(
+            "Downloaded dnf packages",
+            "Package files dnf keeps after installing.",
+            "sudo dnf clean packages",
+            sum(dnf_package_dirs(tree, root)),
+        );
+    }
     out
+}
+
+/// The `packages` folder of each repository in dnf's caches, old and new.
+fn dnf_package_dirs(tree: &Tree, root: &Path) -> Vec<NodeId> {
+    ["var/cache/libdnf5", "var/cache/dnf"]
+        .iter()
+        .filter_map(|cache| dir_at(tree, &root.join(cache)))
+        .flat_map(|cache| child_dirs(tree, cache))
+        .filter_map(|repo| child_dirs(tree, repo).find(|&d| tree.name(d) == "packages"))
+        .collect()
 }
 
 /// Module folders of kernels that are not running, and their files in
@@ -741,6 +771,53 @@ mod tests {
         assert!((100_000..120_000).contains(&size), "{size}");
         dirs.facts.other_kernels.clear();
         assert!(!commands(r, &dirs).iter().any(|c| c.title == "Old kernels"));
+    }
+
+    #[test]
+    fn dnf_advice_is_for_systems_without_apt() {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        write(
+            r,
+            "var/cache/libdnf5/fedora-1/packages/a.rpm",
+            &"x".repeat(40_000),
+        );
+        write(
+            r,
+            "var/cache/libdnf5/updates-2/packages/b.rpm",
+            &"x".repeat(30_000),
+        );
+        write(
+            r,
+            "var/cache/libdnf5/fedora-1/repodata/big",
+            &"x".repeat(90_000),
+        );
+        write(r, "var/cache/dnf/old-3/packages/c.rpm", &"x".repeat(20_000));
+        let mut dirs = machine(r);
+        dirs.facts.tools = set(&["dnf"]);
+        dirs.facts.kernel = Some("6.3".into());
+        dirs.facts.other_kernels = vec!["6.2".into()];
+        // One other kernel is within what dnf keeps.
+        let c = commands(r, &dirs);
+        assert_eq!(titles(&c), ["sudo dnf clean packages"]);
+        // 40k + 30k + 20k in blocks, without the repository data.
+        let size = c[0].size.unwrap();
+        assert!((90_000..110_000).contains(&size), "{size}");
+
+        dirs.facts.other_kernels = vec!["6.1".into(), "6.2".into()];
+        assert_eq!(
+            titles(&commands(r, &dirs)),
+            [
+                "sudo dnf remove --oldinstallonly --limit=2",
+                "sudo dnf clean packages"
+            ]
+        );
+
+        dirs.facts.tools = set(&["dnf", "apt-get"]);
+        assert_eq!(
+            titles(&commands(r, &dirs)),
+            ["sudo apt autoremove --purge", "sudo apt clean"]
+        );
     }
 
     #[test]
