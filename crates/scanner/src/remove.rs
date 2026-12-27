@@ -463,7 +463,7 @@ fn remove_unless(
                 Failure {
                     message: format!("{shown}: {why}"),
                     denied,
-                    newest: None,
+                    ..Failure::default()
                 }
             })
         }

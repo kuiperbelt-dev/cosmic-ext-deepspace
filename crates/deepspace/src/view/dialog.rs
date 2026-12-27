@@ -229,8 +229,11 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
         Stage::Done => {
             let mut body = match r.removed_text() {
                 Some(done) => format!("{done}."),
-                None => "Nothing was deleted.".to_string(),
+                None => format!("{}.", r.nothing_text()),
             };
+            if let Some(kept) = r.kept_text() {
+                body.push_str(&format!(" {kept}."));
+            }
             if let Some(note) = r.trash_note() {
                 body.push_str(&format!(" {note}."));
             }

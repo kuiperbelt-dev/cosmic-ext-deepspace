@@ -4,7 +4,7 @@
 //! itself and a toast tells what was done, with Undo for what is in the Trash. Items that failed only for lack of permission
 //! can then be deleted with administrator rights, after their own yes.
 
-use crate::view::items;
+use crate::view::{items, thousands};
 use scanner::format_size;
 use scanner::fs_filter::MountTable;
 use scanner::{Failure, NodeId, NodeKind, Removal, Removed, Target};
@@ -257,13 +257,7 @@ impl Review {
                     self.admin_freed += freed;
                     self.admin_removed += 1;
                 }
-                Err(message) => {
-                    self.failed[at].1 = Failure {
-                        message,
-                        denied: false,
-                        newest: None,
-                    }
-                }
+                Err(failure) => self.failed[at].1 = failure,
             }
         }
     }
@@ -303,6 +297,8 @@ impl Review {
         }
         let as_user = self.removed.len() - self.admin_removed;
         let mut parts = Vec::new();
+        // Files of items that could not be removed as a whole.
+        let partly: u64 = self.failed.iter().map(|(_, f)| f.files).sum();
         if as_user > 0 {
             let verb = match self.how {
                 Removal::Trash => "moved to the Trash",
@@ -316,14 +312,37 @@ impl Review {
                 items(self.admin_removed as u64)
             ));
         }
+        if partly > 0 {
+            let more = if parts.is_empty() { "" } else { "more " };
+            let files = if partly == 1 { "file" } else { "files" };
+            parts.push(format!("{} {more}{files} deleted", thousands(partly)));
+        }
         let freed = match self.how {
             Removal::Trash => self.admin_freed,
             Removal::Permanent => self.freed,
-        };
+        } + self.failed.iter().map(|(_, f)| f.freed).sum::<u64>();
         if freed > 0 {
             parts.push(format!("{} freed", format_size(freed)));
         }
         (!parts.is_empty()).then(|| parts.join(", "))
+    }
+
+    /// Something of an item that could not be removed as a whole is gone.
+    fn partly(&self) -> bool {
+        self.failed.iter().any(|(_, f)| f.partly)
+    }
+
+    /// What to say when no count says what was done.
+    pub fn nothing_text(&self) -> &'static str {
+        match self.partly() {
+            true => "Part of it is deleted",
+            false => "Nothing was deleted",
+        }
+    }
+
+    /// What became of the rest of an item that was deleted in part.
+    pub fn kept_text(&self) -> Option<&'static str> {
+        self.partly().then_some("The rest was kept")
     }
 
     /// What to add when something went to the Trash, where it still takes its
@@ -430,7 +449,7 @@ mod tests {
             Err(Failure {
                 message: m.into(),
                 denied: true,
-                newest: None,
+                ..Failure::default()
             })
         };
         let a = r.take_next().unwrap();
@@ -508,7 +527,7 @@ mod tests {
                 Err(Failure {
                     message,
                     denied: true,
-                    newest: None,
+                    ..Failure::default()
                 }),
             );
         }
@@ -524,6 +543,9 @@ mod tests {
         r.confirm();
         let t = r.take_next().unwrap();
         let failure = Failure {
+            partly: false,
+            files: 0,
+            freed: 0,
             message: "Permission denied".into(),
             denied: true,
             newest: Some(9),
@@ -545,7 +567,7 @@ mod tests {
             Err(Failure {
                 message: "a: Permission denied".into(),
                 denied: true,
-                newest: None,
+                ..Failure::default()
             }),
         );
         r.take_next();
@@ -571,7 +593,7 @@ mod tests {
                 Err(Failure {
                     message,
                     denied: true,
-                    newest: None,
+                    ..Failure::default()
                 }),
             );
         }
@@ -609,7 +631,7 @@ mod tests {
             Err(Failure {
                 message: "a: Permission denied".into(),
                 denied: true,
-                newest: None,
+                ..Failure::default()
             }),
         );
         r.take_next();
@@ -635,7 +657,7 @@ mod tests {
             Err(Failure {
                 message: "a: Permission denied".into(),
                 denied: true,
-                newest: None,
+                ..Failure::default()
             }),
         );
         r.take_next();
@@ -705,7 +727,7 @@ mod tests {
                 Err(Failure {
                     message: "Permission denied".into(),
                     denied: true,
-                    newest: None,
+                    ..Failure::default()
                 }),
             );
         };

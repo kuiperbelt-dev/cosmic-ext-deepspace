@@ -162,21 +162,21 @@ fn dropped_line(changed: &[PathBuf], alone: &[PathBuf]) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use crate::app::{App, Flags, Message};
     use cosmic::app::Core;
     use cosmic::Application;
     use std::path::Path;
     use std::time::Duration;
 
-    fn app() -> (tempfile::TempDir, App) {
+    pub(crate) fn app() -> (tempfile::TempDir, App) {
         let dir = tempfile::tempdir().unwrap();
         let app = App::init(Core::default(), Flags { path: None }).0;
         (dir, app)
     }
 
     /// Sends `message` and waits for the scan it started.
-    fn scan(app: &mut App, message: Message) {
+    pub(crate) fn scan(app: &mut App, message: Message) {
         let _ = app.update(message);
         while app.scanning() {
             std::thread::sleep(Duration::from_millis(160));
@@ -184,7 +184,7 @@ mod tests {
         }
     }
 
-    fn pick(app: &mut App, path: &Path) {
+    pub(crate) fn pick(app: &mut App, path: &Path) {
         let id = app.walk.as_ref().unwrap().tree().find(path).unwrap();
         let _ = app.update(Message::Mark(id));
     }

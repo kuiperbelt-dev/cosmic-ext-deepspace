@@ -270,7 +270,7 @@ mod tests {
                     Failure {
                         message: "a: no".into(),
                         denied,
-                        newest: None,
+                        ..Failure::default()
                     },
                 ));
             }

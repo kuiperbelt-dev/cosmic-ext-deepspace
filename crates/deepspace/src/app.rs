@@ -30,6 +30,8 @@ use std::time::{Duration, Instant};
 
 mod after;
 mod kept;
+#[cfg(test)]
+mod removal_tests;
 use after::Undo;
 
 /// How often a running scan is shown again.
@@ -160,6 +162,21 @@ fn now_secs() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+/// Takes out of the tree what is no longer on disk, at `id` and below.
+fn prune(tree: &mut scanner::Tree, browse: &mut Browse, id: NodeId) {
+    let mut look = vec![id];
+    while let Some(id) = look.pop() {
+        match std::fs::symlink_metadata(tree.path(id)) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && id != ROOT => {
+                browse.leave(tree, id);
+                tree.remove(id);
+            }
+            Ok(md) if md.is_dir() => look.extend(tree.children(id)),
+            _ => {}
+        }
+    }
+}
+
 /// The disk holding `path`: same device, not merely a path prefix, so a
 /// folder on an unlisted filesystem such as tmpfs matches nothing.
 fn disk_of(disks: &[Disk], path: &Path) -> Option<usize> {
@@ -260,6 +277,9 @@ pub struct App {
     marks_to_keep: Vec<kept::Kept>,
     /// Duplicate groups of picks that came through a new scan.
     carried: HashMap<PathBuf, Arc<dupes::GroupGuard>>,
+    /// Items partly deleted: what is gone from disk leaves the tree the
+    /// same way.
+    pending_prunes: Vec<NodeId>,
     /// Items put back, to be returned to the tree the same way.
     pending_restores: Vec<NodeId>,
     pub toasts: Toasts<Message>,
@@ -445,6 +465,7 @@ impl App {
             self.carried.clear();
             self.targets.clear();
             self.pending_removals.clear();
+            self.pending_prunes.clear();
             self.pending_restores.clear();
             self.lists_stale = false;
             self.hovered = None;
@@ -776,11 +797,15 @@ impl App {
     /// Takes removed items out of the tree unless a list build is reading
     /// it. False while some are still waiting.
     fn apply_removals(&mut self) -> bool {
-        if self.pending_removals.is_empty() && self.pending_restores.is_empty() {
+        if self.pending_removals.is_empty()
+            && self.pending_prunes.is_empty()
+            && self.pending_restores.is_empty()
+        {
             return true;
         }
         let Some(walk) = self.walk.clone() else {
             self.pending_removals.clear();
+            self.pending_prunes.clear();
             self.pending_restores.clear();
             return true;
         };
@@ -796,6 +821,9 @@ impl App {
             if !shown {
                 tree.remove(id);
             }
+        }
+        for id in self.pending_prunes.drain(..) {
+            prune(&mut tree, &mut self.browse, id);
         }
         for id in self.pending_restores.drain(..) {
             tree.restore(id);
@@ -1313,6 +1341,12 @@ impl App {
                 let before = r.removed.len();
                 r.admin_finished(result);
                 let gone: Vec<NodeId> = r.removed.iter().skip(before).copied().collect();
+                let partly = r.items.iter().filter(|i| {
+                    let mut failed = r.failed.iter();
+                    failed.any(|(p, f)| f.partly && *p == i.target.path)
+                });
+                let partly: Vec<NodeId> = partly.map(|i| i.id).collect();
+                self.pending_prunes.extend(partly);
                 for id in gone {
                     self.queue_removed(id, None);
                 }
@@ -1380,12 +1414,16 @@ impl App {
                     say!("{} 1 item not removed: {why}", clock());
                 }
                 let ok = result.is_ok();
+                let partly = result.as_ref().is_err_and(|e| e.partly);
                 let held = result.as_ref().ok().and_then(|r| r.held.clone());
                 if let Some(r) = &mut self.review {
                     r.finished(&path, result);
                     let id = r.items.iter().find(|i| i.target.path == path).map(|i| i.id);
-                    if let (true, Some(id)) = (ok, id) {
-                        self.queue_removed(id, held);
+                    if let Some(id) = id.filter(|_| ok || partly) {
+                        match ok {
+                            true => self.queue_removed(id, held),
+                            false => self.pending_prunes.push(id),
+                        }
                         self.apply_removals();
                     }
                 }
@@ -1725,6 +1763,7 @@ impl Application for App {
             search_gen: 0,
             pending_admin: None,
             pending_removals: Vec::new(),
+            pending_prunes: Vec::new(),
             pending_restores: Vec::new(),
             marks_to_keep: Vec::new(),
             carried: HashMap::new(),

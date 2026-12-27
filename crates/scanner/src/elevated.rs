@@ -4,7 +4,7 @@
 //! removal again itself and only ever removes permanently.
 
 use crate::event::NodeKind;
-use crate::remove::{remove_as_admin, FileState, Target};
+use crate::remove::{remove_as_admin, Failure, FileState, Target};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsStr;
 use std::io::{self, BufRead, Write};
@@ -32,6 +32,11 @@ struct Reply {
     /// Bytes on disk that became free.
     #[serde(default)]
     freed: u64,
+    /// For a failure: what was deleted before it.
+    #[serde(default)]
+    partly: bool,
+    #[serde(default)]
+    files: u64,
 }
 
 /// The request for `targets`, ready to write to the helper.
@@ -73,9 +78,9 @@ pub fn serve(input: impl BufRead, mut out: impl Write, home: &Path) -> io::Resul
             newest: r.newest,
             file: r.file,
         };
-        let (freed, error) = match remove_as_admin(&target, home) {
-            Ok(done) => (done.freed, None),
-            Err(f) => (0, Some(f.message)),
+        let (freed, error, partly, files) = match remove_as_admin(&target, home) {
+            Ok(done) => (done.freed, None, false, 0),
+            Err(f) => (f.freed, Some(f.message), f.partly, f.files),
         };
         serde_json::to_writer(
             &mut out,
@@ -83,6 +88,8 @@ pub fn serve(input: impl BufRead, mut out: impl Write, home: &Path) -> io::Resul
                 path: r.path,
                 error,
                 freed,
+                partly,
+                files,
             },
         )?;
         out.write_all(b"\n")?;
@@ -93,7 +100,7 @@ pub fn serve(input: impl BufRead, mut out: impl Write, home: &Path) -> io::Resul
 
 /// What became of one item: the bytes on disk that became free, or why it
 /// was not removed.
-pub type Answer = (PathBuf, Result<u64, String>);
+pub type Answer = (PathBuf, Result<u64, Failure>);
 
 /// The helper's answers.
 /// Answers before a damaged line are kept, since those items were handled.
@@ -107,7 +114,15 @@ pub fn replies(input: impl BufRead) -> (Vec<Answer>, Option<io::Error>) {
         match reply {
             Ok(r) => answers.push((
                 PathBuf::from(OsStr::from_bytes(&r.path)),
-                r.error.map_or(Ok(r.freed), Err),
+                r.error.map_or(Ok(r.freed), |message| {
+                    Err(Failure {
+                        message,
+                        partly: r.partly,
+                        files: r.files,
+                        freed: r.freed,
+                        ..Failure::default()
+                    })
+                }),
             )),
             Err(e) => return (answers, Some(e)),
         }
@@ -151,9 +166,9 @@ mod tests {
 
         assert_eq!(got.len(), 4);
         assert_eq!(got[0], (root.join("a"), Ok(folders)));
-        assert!(got[1].1.as_ref().is_err_and(|e| e.contains("changed")));
+        assert!(got[1].1.as_ref().is_err_and(|e| e.message.contains("changed")));
         assert!(got[2].1.is_err(), "the home folder is never removed");
-        assert!(got[3].1.as_ref().is_err_and(|e| e.contains("changed")));
+        assert!(got[3].1.as_ref().is_err_and(|e| e.message.contains("changed")));
         assert!(root.join("c").exists());
         assert!(!root.join("a").exists());
         assert_eq!(fs::read_to_string(root.join("b")).unwrap(), "new");
@@ -182,7 +197,7 @@ mod tests {
         assert!(got[0]
             .1
             .as_ref()
-            .is_err_and(|e| e.contains("administrator")));
+            .is_err_and(|e| e.message.contains("administrator")));
         assert!(file.exists());
     }
 

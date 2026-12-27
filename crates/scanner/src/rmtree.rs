@@ -79,7 +79,7 @@ impl Watch {
 }
 
 /// Why an item was not removed.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Failure {
     /// For the user.
     pub message: String,
@@ -90,6 +90,11 @@ pub struct Failure {
     /// date in the rest. The removal itself renewed the folders' dates, so a
     /// second try has to compare against this.
     pub newest: Option<u64>,
+    /// Something in the item was deleted before it failed.
+    pub partly: bool,
+    /// The files deleted by then, and the bytes on disk that freed.
+    pub files: u64,
+    pub freed: u64,
 }
 
 impl Failure {
@@ -97,7 +102,7 @@ impl Failure {
         Failure {
             message: format!("{}: {}", name.to_string_lossy(), reason(e)),
             denied: is_denied(e),
-            newest: None,
+            ..Failure::default()
         }
     }
 }
@@ -106,8 +111,7 @@ impl From<String> for Failure {
     fn from(message: String) -> Failure {
         Failure {
             message,
-            denied: false,
-            newest: None,
+            ..Failure::default()
         }
     }
 }
@@ -410,6 +414,10 @@ struct Failures<'a> {
     denied: bool,
     /// Bytes on disk that what was removed took.
     freed: u64,
+    /// Files removed, links included.
+    files: u64,
+    /// Anything at all was removed.
+    partly: bool,
 }
 
 impl<'a> Failures<'a> {
@@ -421,6 +429,8 @@ impl<'a> Failures<'a> {
             first: None,
             denied: true,
             freed: 0,
+            files: 0,
+            partly: false,
         }
     }
 
@@ -432,19 +442,31 @@ impl<'a> Failures<'a> {
     }
 
     fn into_result(self) -> Result<u64, Failure> {
-        if self.stopped {
-            return Err("Stopped. Part of it is deleted; scan again to see what is left".into());
-        }
-        let message = match (self.count, self.first) {
-            (0, _) => return Ok(self.freed),
-            (1, Some(first)) => first,
-            (n, Some(first)) => format!("{first} (and {} more)", n - 1),
-            (_, None) => "Could not remove it".into(),
+        let failed = self.first.map(|first| match self.count {
+            1 => first,
+            n => format!("{first} (and {} more)", n - 1),
+        });
+        let message = match (self.stopped, failed) {
+            (false, None) => return Ok(self.freed),
+            (false, Some(failed)) => failed,
+            (true, failed) => {
+                let stopped = match self.partly {
+                    true => "Stopped",
+                    false => "Stopped before anything in it was deleted",
+                };
+                match failed {
+                    Some(failed) => format!("{stopped}. {failed}"),
+                    None => stopped.into(),
+                }
+            }
         };
         Err(Failure {
             message,
-            denied: self.denied,
+            denied: !self.stopped && self.denied,
             newest: None,
+            partly: self.partly,
+            files: self.files,
+            freed: self.freed,
         })
     }
 }
@@ -483,6 +505,8 @@ fn remove_entry(
     if id.kind != NodeKind::Dir {
         unlink(0)?;
         failures.watch.removed.fetch_add(1, Ordering::Relaxed);
+        failures.files += 1;
+        failures.partly = true;
         // A file with another name keeps its space until the last one goes.
         if st.st_nlink <= 1 {
             failures.freed += size;
@@ -518,6 +542,7 @@ fn remove_entry(
     }
     unlink(libc::AT_REMOVEDIR)?;
     failures.watch.removed.fetch_add(1, Ordering::Relaxed);
+    failures.partly = true;
     failures.freed += size;
     Ok(())
 }
@@ -623,6 +648,46 @@ pub(crate) mod tests {
             fs::read_to_string(outside.join("sub/keep2.txt")).unwrap(),
             "keep"
         );
+    }
+
+    #[test]
+    fn a_stop_says_what_is_gone_and_what_is_left() {
+        let d = tempfile::tempdir().unwrap();
+        let big = d.path().canonicalize().unwrap().join("big");
+        for folder in ["a", "b"] {
+            fs::create_dir_all(big.join(folder)).unwrap();
+            for n in 0..3 {
+                fs::write(big.join(folder).join(n.to_string()), "x").unwrap();
+            }
+        }
+        let remove = |watch: &Watch| {
+            let id = any(id_of(&big));
+            let parent = big.parent().unwrap();
+            remove_checked(parent, OsStr::new("big"), &id, watch).unwrap_err()
+        };
+        let watch = std::sync::Arc::new(Watch::default());
+        watch.stop.store(true, Ordering::Relaxed);
+        let e = remove(&watch);
+        assert_eq!(e.message, "Stopped before anything in it was deleted");
+        assert_eq!((e.partly, e.files, e.freed), (false, 0, 0));
+
+        watch.stop.store(false, Ordering::Relaxed);
+        let (stop, seen) = (watch.clone(), std::cell::Cell::new(0));
+        HOOK.with(|h| {
+            *h.borrow_mut() = Some(Box::new(move |name: &CStr| {
+                if matches!(name.to_bytes(), b"a" | b"b") {
+                    seen.set(seen.get() + 1);
+                    if seen.get() == 2 {
+                        stop.stop.store(true, Ordering::Relaxed);
+                    }
+                }
+            }));
+        });
+        let e = remove(&watch);
+        HOOK.with(|h| *h.borrow_mut() = None);
+        assert_eq!(e.message, "Stopped");
+        assert_eq!((e.partly, e.files), (true, 3));
+        assert!(e.freed > 0);
     }
 
     #[test]

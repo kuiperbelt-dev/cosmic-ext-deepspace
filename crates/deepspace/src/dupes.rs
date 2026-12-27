@@ -475,7 +475,7 @@ pub fn remove_guarded(
     let mut allowed = Vec::new();
     for t in targets {
         match guard.refusal(&t.path) {
-            Some(why) => refused.push((t.path, Err(why))),
+            Some(why) => refused.push((t.path, Err(why.into()))),
             None => allowed.push(t),
         }
     }
@@ -982,7 +982,7 @@ mod tests {
         assert_eq!(error, None);
         assert_eq!(answers.len(), 1);
         assert_eq!(answers[0].0, dir.path().join("b"));
-        assert!(answers[0].1.as_ref().unwrap_err().contains("left alone"));
+        assert!(answers[0].1.as_ref().unwrap_err().message.contains("left alone"));
     }
 
     #[test]

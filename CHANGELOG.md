@@ -14,6 +14,7 @@
 - Duplicates leaves out files in the Trash, so a copy there is never the one that is kept.
 - A duplicate search unticks one copy when all of them were ticked before it.
 - After a new scan, an item that changed since you selected it is no longer selected.
+- When only part of a folder is deleted, the dialog says how many files are gone, and the sizes follow.
 - "Freed" counts only space that became free: nothing for a file that has another name (hard link).
 - What is moved to the Trash stays in the total and shows under Cleanup at once. The message says to empty the Trash to free the space.
 - A folder you can't open says so and has a lock in the list; the note about it leads there.
