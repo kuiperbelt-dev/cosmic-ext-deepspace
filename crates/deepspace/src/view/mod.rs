@@ -216,7 +216,8 @@ fn page(app: &App) -> Element<'_, Message> {
         let sp = theme::spacing();
         col = col.push(container(search_box(app, form)).padding([0, 0, sp.space_xs, 0]));
     }
-    col = col.push(body);
+    // The message sits on the page, clear of the bars under it.
+    col = col.push(widget::toaster(&app.toasts, body));
     if let Some(note) = &app.note {
         col = col.push(note_bar(note));
     }

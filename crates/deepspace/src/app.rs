@@ -1863,7 +1863,7 @@ impl Application for App {
 
     fn view(&self) -> Element<'_, Message> {
         let shape = self.shape();
-        let content = toaster::toaster(&self.toasts, view::window(self));
+        let content = view::window(self);
         let open = self.drawer.map(|d| view::drawer(self, d));
         drawer::with(content, open, shape.drawer)
     }
