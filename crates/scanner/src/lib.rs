@@ -41,7 +41,8 @@ pub use find::{largest_files, search, FileFilter};
 pub use format::format_size;
 pub use history::{changes, Change, Snapshot};
 pub use remove::{
-    admin_refusal, in_trash, is_trash_folder, refusal, remove, Failure, FileState, Removal, Target,
+    admin_refusal, in_trash, is_trash_folder, refusal, remove, Failure, FileState, Removal,
+    Removed, Target,
 };
 pub use restore::restore;
 pub use size::SizeMode;

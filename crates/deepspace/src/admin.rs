@@ -145,7 +145,7 @@ pub fn scan(root: &Path, progress: &ScanProgress) -> Result<(Tree, Duration), St
 /// The helper's answers, each item's path with its error (`None` when it
 /// was deleted), and what went wrong, if anything did. Answers given before
 /// a failure still count.
-pub type Answers = (Vec<(PathBuf, Option<String>)>, Option<String>);
+pub type Answers = (Vec<scanner::elevated::Answer>, Option<String>);
 
 /// Deletes `targets` permanently as root.
 pub fn remove(targets: &[Target]) -> Answers {

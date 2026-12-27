@@ -289,7 +289,8 @@ fn newest_at(parent: RawFd, name: &CStr, dev: u64, depth: usize) -> io::Result<N
 
 /// Removes `name` inside the folder `parent` (a canonical path) if it is
 /// still `expect`. The message names what could not be removed and why.
-pub(crate) fn remove_checked(parent: &Path, name: &OsStr, expect: &Expect) -> Result<(), Failure> {
+/// Returns the bytes on disk that became free.
+pub(crate) fn remove_checked(parent: &Path, name: &OsStr, expect: &Expect) -> Result<u64, Failure> {
     let dir = open_dir_path(parent).map_err(|e| Failure::of(&e, name))?;
     let cname = cstr(name).map_err(|e| Failure::of(&e, name))?;
     let mut failures = Failures::default();
@@ -315,7 +316,8 @@ pub(crate) const TRASH_SIZES: &str = "directorysizes";
 /// Empties the Trash folder `name` inside `parent`, if it is still `expect`:
 /// what is in its parts goes, and the folder and the parts stay. A part that
 /// is a link or on another disk is left alone.
-pub(crate) fn empty_trash(parent: &Path, name: &OsStr, expect: Identity) -> Result<(), Failure> {
+/// Returns the bytes on disk that became free.
+pub(crate) fn empty_trash(parent: &Path, name: &OsStr, expect: Identity) -> Result<u64, Failure> {
     let fail = |e: io::Error| Failure::of(&e, name);
     let above = open_dir_path(parent).map_err(fail)?;
     let cname = cstr(name).map_err(fail)?;
@@ -366,6 +368,8 @@ struct Failures {
     first: Option<String>,
     /// No failure so far had another cause than a lack of permission.
     denied: bool,
+    /// Bytes on disk that what was removed took.
+    freed: u64,
 }
 
 impl Default for Failures {
@@ -374,6 +378,7 @@ impl Default for Failures {
             count: 0,
             first: None,
             denied: true,
+            freed: 0,
         }
     }
 }
@@ -386,9 +391,9 @@ impl Failures {
             .get_or_insert_with(|| format!("{}: {}", name.to_string_lossy(), plain(e)));
     }
 
-    fn into_result(self) -> Result<(), Failure> {
+    fn into_result(self) -> Result<u64, Failure> {
         let message = match (self.count, self.first) {
-            (0, _) => return Ok(()),
+            (0, _) => return Ok(self.freed),
             (1, Some(first)) => first,
             (n, Some(first)) => format!("{first} (and {} more)", n - 1),
             (_, None) => "Could not remove it".into(),
@@ -431,8 +436,14 @@ fn remove_entry(
             lack_of_rights(e, sticky)
         })
     };
+    let size = u64::try_from(st.st_blocks).unwrap_or(0) * 512;
     if id.kind != NodeKind::Dir {
-        return unlink(0);
+        unlink(0)?;
+        // A file with another name keeps its space until the last one goes.
+        if st.st_nlink <= 1 {
+            failures.freed += size;
+        }
+        return Ok(());
     }
     if id.dev != dev {
         return Err(io::Error::other("it is on another disk"));
@@ -457,7 +468,9 @@ fn remove_entry(
         // Something inside stays, so the folder cannot go.
         return Ok(());
     }
-    unlink(libc::AT_REMOVEDIR)
+    unlink(libc::AT_REMOVEDIR)?;
+    failures.freed += size;
+    Ok(())
 }
 
 /// Names inside an open folder, without `.` and `..`.
@@ -529,7 +542,7 @@ pub(crate) mod tests {
         Expect { id, file: None }
     }
 
-    fn rm(p: &Path) -> Result<(), Failure> {
+    fn rm(p: &Path) -> Result<u64, Failure> {
         remove_checked(p.parent().unwrap(), p.file_name().unwrap(), &any(id_of(p)))
     }
 

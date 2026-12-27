@@ -111,7 +111,7 @@ pub enum Message {
     ReviewBack,
     ReviewStop,
     ReviewClose,
-    Removed(PathBuf, Result<(), scanner::Failure>),
+    Removed(PathBuf, Result<scanner::Removed, scanner::Failure>),
     ReviewAdmin,
     ReviewAdminBack,
     ReviewAdminGo,

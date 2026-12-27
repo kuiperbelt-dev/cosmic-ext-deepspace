@@ -23,6 +23,14 @@ pub enum Removal {
     Permanent,
 }
 
+/// What a removal did.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Removed {
+    /// Bytes on disk that became free: none for a move to the Trash, nor for
+    /// a file that has another name.
+    pub freed: u64,
+}
+
 /// An item as it was when it was chosen. `remove` refuses it if the item at
 /// the path is now something else.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -266,7 +274,7 @@ pub(crate) fn system_refusal(p: &Path) -> Option<&'static str> {
 
 /// Removes the item. Nothing is removed unless [`refusal`] allows it and the
 /// item is still what `target` says. The error is for the user.
-pub fn remove(target: &Target, how: Removal, home: &Path) -> Result<(), Failure> {
+pub fn remove(target: &Target, how: Removal, home: &Path) -> Result<Removed, Failure> {
     let mounts = MountTable::from_proc()
         .map_err(|e| format!("Could not read the list of mounted disks: {}", plain(&e)))?;
     remove_with(target, how, home, &mounts, trash_item)
@@ -274,7 +282,7 @@ pub fn remove(target: &Target, how: Removal, home: &Path) -> Result<(), Failure>
 
 /// [`remove`] for the administrator helper: permanent, and only where
 /// [`admin_refusal`] allows it.
-pub fn remove_as_admin(target: &Target, home: &Path) -> Result<(), Failure> {
+pub fn remove_as_admin(target: &Target, home: &Path) -> Result<Removed, Failure> {
     let mounts = MountTable::from_proc()
         .map_err(|e| format!("Could not read the list of mounted disks: {}", plain(&e)))?;
     let refuse = |p: &Path| refusal(p, home, &mounts).or_else(|| admin_refusal(p, home));
@@ -324,7 +332,7 @@ fn remove_with(
     home: &Path,
     mounts: &MountTable,
     trash: impl FnOnce(&Path) -> Result<(), String>,
-) -> Result<(), Failure> {
+) -> Result<Removed, Failure> {
     let refuse = |p: &Path| refusal(p, home, mounts);
     remove_unless(refuse, target, how, home, mounts, trash)
 }
@@ -338,7 +346,7 @@ fn remove_unless(
     home: &Path,
     mounts: &MountTable,
     trash: impl FnOnce(&Path) -> Result<(), String>,
-) -> Result<(), Failure> {
+) -> Result<Removed, Failure> {
     if let Some(why) = refuse(&target.path) {
         return Err(why.into());
     }
@@ -378,7 +386,7 @@ fn remove_unless(
     // The Trash is reached by path again after the check above, so a folder
     // swapped for a link in between could send a different item there. The
     // trash keeps it, so nothing is lost; permanent removal has no such gap.
-    match how {
+    let freed = match how {
         Removal::Permanent if target.kind == NodeKind::Dir && is_trash_folder(&real, home) => {
             empty_trash(&parent, &name, expect.id)
         }
@@ -391,12 +399,13 @@ fn remove_unless(
             });
             f
         }),
-        Removal::Trash => trash(&real).map_err(|e| Failure {
+        Removal::Trash => trash(&real).map(|()| 0).map_err(|e| Failure {
             message: format!("{shown}: {e}"),
             denied: !can_change(&parent) || kept_by_sticky(&parent, &name),
             newest: None,
         }),
-    }
+    }?;
+    Ok(Removed { freed })
 }
 
 /// The user's data folder, which holds the home Trash.
@@ -662,6 +671,36 @@ mod tests {
         dated(&file, 1_000_000);
         remove_with(&t, Removal::Permanent, &f.home, &m, never).unwrap();
         assert!(!file.exists());
+    }
+
+    #[test]
+    fn a_file_with_another_name_frees_nothing_until_the_last_one_goes() {
+        let f = fixture();
+        let m = MountTable::default();
+        let on_disk = |p: &Path| fs::metadata(p).unwrap().blocks() * 512;
+        let go = |p: &Path| {
+            let t = Target::of(p).unwrap();
+            remove_with(&t, Removal::Permanent, &f.home, &m, never)
+                .unwrap()
+                .freed
+        };
+        let (a, b) = (f.root.join("work/a"), f.root.join("work/b"));
+        fs::write(&a, vec![1; 20_000]).unwrap();
+        fs::hard_link(&a, &b).unwrap();
+        let size = on_disk(&a);
+        assert!(size >= 20_000);
+        assert_eq!((go(&a), go(&b)), (0, size));
+
+        // A folder with both names of one file, and one name of another.
+        let dir = f.root.join("work/both");
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("one"), vec![1; 20_000]).unwrap();
+        fs::hard_link(dir.join("one"), dir.join("two")).unwrap();
+        fs::write(&a, vec![1; 90_000]).unwrap();
+        fs::hard_link(&a, dir.join("other")).unwrap();
+        let want = size + on_disk(&dir);
+        assert_eq!(go(&dir), want);
+        assert!(a.exists());
     }
 
     #[test]

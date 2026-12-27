@@ -329,7 +329,7 @@ mod tests {
         let (_dir, mut app, id) = app();
         let path = review(&mut app, id);
         let _ = app.update(Message::ReviewGo(Removal::Trash));
-        let _ = app.update(Message::Removed(path, Ok(())));
+        let _ = app.update(Message::Removed(path, Ok(Default::default())));
         assert_eq!(stage(&app), None);
         assert_eq!(app.undo.len(), 1);
         assert_eq!(app.undo[0].items[0].0, id);
@@ -354,7 +354,7 @@ mod tests {
         for _ in 0..2 {
             let path = review(&mut app, id);
             let _ = app.update(Message::ReviewGo(Removal::Trash));
-            let _ = app.update(Message::Removed(path, Ok(())));
+            let _ = app.update(Message::Removed(path, Ok(Default::default())));
         }
         assert!(app.can_undo());
         let _ = app.update(Message::UndoLast);

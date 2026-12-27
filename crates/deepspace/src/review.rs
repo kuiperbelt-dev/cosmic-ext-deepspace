@@ -7,7 +7,7 @@
 use crate::view::items;
 use scanner::format_size;
 use scanner::fs_filter::MountTable;
-use scanner::{Failure, NodeId, NodeKind, Removal, Target};
+use scanner::{Failure, NodeId, NodeKind, Removal, Removed, Target};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -55,6 +55,7 @@ pub struct Review {
     pub how: Removal,
     pub stage: Stage,
     pub removed: Vec<NodeId>,
+    /// Bytes on disk that became free.
     pub freed: u64,
     pub failed: Vec<(PathBuf, Failure)>,
     pub stopping: bool,
@@ -172,14 +173,14 @@ impl Review {
         }
     }
 
-    pub fn finished(&mut self, path: &Path, result: Result<(), Failure>) {
+    pub fn finished(&mut self, path: &Path, result: Result<Removed, Failure>) {
         let Some(item) = self.items.iter_mut().find(|i| i.target.path == path) else {
             return;
         };
         match result {
-            Ok(()) => {
+            Ok(done) => {
                 self.removed.push(item.id);
-                self.freed += item.size;
+                self.freed += done.freed;
                 if self.how == Removal::Trash {
                     self.trashed.push(item.id);
                 }
@@ -232,22 +233,22 @@ impl Review {
     pub fn admin_finished(&mut self, (answers, error): crate::admin::Answers) {
         self.stage = Stage::Done;
         self.admin_error = error;
-        for (path, error) in answers {
+        for (path, answer) in answers {
             let Some(item) = self.items.iter().find(|i| i.target.path == path) else {
                 continue;
             };
             let Some(at) = self.failed.iter().position(|(p, _)| *p == path) else {
                 continue;
             };
-            match error {
-                None => {
+            match answer {
+                Ok(freed) => {
                     self.failed.remove(at);
                     self.removed.push(item.id);
-                    self.freed += item.size;
-                    self.admin_freed += item.size;
+                    self.freed += freed;
+                    self.admin_freed += freed;
                     self.admin_removed += 1;
                 }
-                Some(message) => {
+                Err(message) => {
                     self.failed[at].1 = Failure {
                         message,
                         denied: false,
@@ -284,8 +285,8 @@ impl Review {
         self.stage == Stage::Done && self.failed.is_empty() && self.admin_error.is_none()
     }
 
-    /// What was done, `None` when nothing was. Only deleting frees space; what
-    /// is in the Trash still takes it.
+    /// What was done, `None` when nothing was. Space is only said to be freed
+    /// when it was: not for a file that has another name.
     pub fn removed_text(&self) -> Option<String> {
         let as_user = self.removed.len() - self.admin_removed;
         let mut parts = Vec::new();
@@ -303,10 +304,10 @@ impl Review {
             ));
         }
         let freed = match self.how {
-            Removal::Trash => (self.admin_removed > 0).then_some(self.admin_freed),
-            Removal::Permanent => (!self.removed.is_empty()).then_some(self.freed),
+            Removal::Trash => self.admin_freed,
+            Removal::Permanent => self.freed,
         };
-        if let Some(freed) = freed {
+        if freed > 0 {
             parts.push(format!("{} freed", format_size(freed)));
         }
         (!parts.is_empty()).then(|| parts.join(", "))
@@ -336,6 +337,11 @@ impl Review {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn freed(freed: u64) -> Removed {
+        Removed { freed }
+    }
+
     fn target(path: &str) -> Target {
         Target {
             path: path.into(),
@@ -432,10 +438,10 @@ mod tests {
 
         r.admin_finished((
             vec![
-                ("/home/u/a".into(), None),
+                ("/home/u/a".into(), Ok(10)),
                 (
                     "/home/u/c".into(),
-                    Some("c: it changed since it was chosen".into()),
+                    Err("c: it changed since it was chosen".into()),
                 ),
             ],
             None,
@@ -553,7 +559,7 @@ mod tests {
         r.ask_admin();
         r.start_admin();
         r.admin_finished((
-            vec![("/home/u/a".into(), None)],
+            vec![("/home/u/a".into(), Ok(10))],
             Some("The administrator step failed: it ended early".into()),
         ));
         assert_eq!((r.removed.clone(), r.admin_removed), (vec![1], 1));
@@ -626,7 +632,7 @@ mod tests {
         let mut r = review(&["/home/u/a", "/home/u/b"]);
         r.go(Removal::Trash);
         while let Some(t) = r.take_next() {
-            r.finished(&t.path, Ok(()));
+            r.finished(&t.path, Ok(freed(0)));
         }
         assert!(r.quiet());
         assert_eq!(r.removed_text().unwrap(), "2 items moved to the Trash");
@@ -647,7 +653,7 @@ mod tests {
         r.go(Removal::Permanent);
         r.confirm();
         let a = r.take_next().unwrap();
-        r.finished(&a.path, Ok(()));
+        r.finished(&a.path, Ok(freed(10)));
         r.take_next();
         assert!(r.quiet());
         assert_eq!(r.removed_text().unwrap(), "1 item deleted, 10 B freed");
@@ -655,11 +661,22 @@ mod tests {
     }
 
     #[test]
+    fn deleting_one_of_several_names_does_not_say_that_space_was_freed() {
+        let mut r = review(&["/home/u/a"]);
+        r.go(Removal::Permanent);
+        r.confirm();
+        let a = r.take_next().unwrap();
+        r.finished(&a.path, Ok(freed(0)));
+        r.take_next();
+        assert_eq!(r.removed_text().unwrap(), "1 item deleted");
+    }
+
+    #[test]
     fn a_failure_keeps_the_window_and_the_rest_can_still_come_back() {
         let mut r = review(&["/home/u/a", "/home/u/b", "/home/u/c"]);
         r.go(Removal::Trash);
         let a = r.take_next().unwrap();
-        r.finished(&a.path, Ok(()));
+        r.finished(&a.path, Ok(freed(10)));
         let denied = |r: &mut Review| {
             let t = r.take_next().unwrap();
             r.finished(
@@ -677,7 +694,7 @@ mod tests {
         assert!(!r.quiet());
         r.ask_admin();
         r.start_admin();
-        r.admin_finished((vec![("/home/u/b".into(), None)], None));
+        r.admin_finished((vec![("/home/u/b".into(), Ok(10))], None));
         assert!(!r.quiet(), "c is still there");
         assert_eq!(
             r.removed_text().unwrap(),
@@ -691,7 +708,7 @@ mod tests {
         let mut r = review(&["/home/u/a"]);
         r.go(Removal::Trash);
         let a = r.take_next().unwrap();
-        r.finished(&a.path, Ok(()));
+        r.finished(&a.path, Ok(freed(10)));
         r.take_next();
         r.admin_error = Some("Not authorized".into());
         assert!(!r.quiet());
@@ -702,7 +719,7 @@ mod tests {
         let mut r = review(&["/home/u/a", "/home/u/b", "/home/u/c"]);
         r.go(Removal::Trash);
         let a = r.take_next().unwrap();
-        r.finished(&a.path, Ok(()));
+        r.finished(&a.path, Ok(freed(10)));
         let b = r.take_next().unwrap();
         r.stopping = true;
         r.finished(&b.path, Err("busy".to_string().into()));

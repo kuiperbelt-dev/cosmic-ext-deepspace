@@ -29,6 +29,9 @@ struct Request {
 struct Reply {
     path: Vec<u8>,
     error: Option<String>,
+    /// Bytes on disk that became free.
+    #[serde(default)]
+    freed: u64,
 }
 
 /// The request for `targets`, ready to write to the helper.
@@ -70,12 +73,16 @@ pub fn serve(input: impl BufRead, mut out: impl Write, home: &Path) -> io::Resul
             newest: r.newest,
             file: r.file,
         };
-        let error = remove_as_admin(&target, home).err().map(|f| f.message);
+        let (freed, error) = match remove_as_admin(&target, home) {
+            Ok(done) => (done.freed, None),
+            Err(f) => (0, Some(f.message)),
+        };
         serde_json::to_writer(
             &mut out,
             &Reply {
                 path: r.path,
                 error,
+                freed,
             },
         )?;
         out.write_all(b"\n")?;
@@ -84,9 +91,13 @@ pub fn serve(input: impl BufRead, mut out: impl Write, home: &Path) -> io::Resul
     Ok(())
 }
 
-/// The helper's answers: each path with its error, `None` when removed.
+/// What became of one item: the bytes on disk that became free, or why it
+/// was not removed.
+pub type Answer = (PathBuf, Result<u64, String>);
+
+/// The helper's answers.
 /// Answers before a damaged line are kept, since those items were handled.
-pub fn replies(input: impl BufRead) -> (Vec<(PathBuf, Option<String>)>, Option<io::Error>) {
+pub fn replies(input: impl BufRead) -> (Vec<Answer>, Option<io::Error>) {
     let mut answers = Vec::new();
     for line in input.lines() {
         let reply = line.and_then(|l| {
@@ -94,7 +105,10 @@ pub fn replies(input: impl BufRead) -> (Vec<(PathBuf, Option<String>)>, Option<i
                 .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
         });
         match reply {
-            Ok(r) => answers.push((PathBuf::from(OsStr::from_bytes(&r.path)), r.error)),
+            Ok(r) => answers.push((
+                PathBuf::from(OsStr::from_bytes(&r.path)),
+                r.error.map_or(Ok(r.freed), Err),
+            )),
             Err(e) => return (answers, Some(e)),
         }
     }
@@ -105,6 +119,7 @@ pub fn replies(input: impl BufRead) -> (Vec<(PathBuf, Option<String>)>, Option<i
 mod tests {
     use super::*;
     use std::fs;
+    use std::os::unix::fs::MetadataExt;
 
     #[test]
     fn the_helper_removes_what_is_unchanged_and_refuses_the_rest() {
@@ -126,16 +141,19 @@ mod tests {
         let mut c = Target::of(&root.join("c")).unwrap();
         c.file = Some(FileState { size: 1, mtime: 1 });
 
+        let on_disk = |p: &str| fs::metadata(root.join(p)).unwrap().blocks() * 512;
+        let folders = on_disk("a") + on_disk("a/deep");
+
         let mut answer = Vec::new();
         serve(&request(&[a, b, own_home, c])[..], &mut answer, &home).unwrap();
         let (got, error) = replies(&answer[..]);
         assert!(error.is_none());
 
         assert_eq!(got.len(), 4);
-        assert_eq!(got[0], (root.join("a"), None));
-        assert!(got[1].1.as_deref().is_some_and(|e| e.contains("changed")));
-        assert!(got[2].1.is_some(), "the home folder is never removed");
-        assert!(got[3].1.as_deref().is_some_and(|e| e.contains("changed")));
+        assert_eq!(got[0], (root.join("a"), Ok(folders)));
+        assert!(got[1].1.as_ref().is_err_and(|e| e.contains("changed")));
+        assert!(got[2].1.is_err(), "the home folder is never removed");
+        assert!(got[3].1.as_ref().is_err_and(|e| e.contains("changed")));
         assert!(root.join("c").exists());
         assert!(!root.join("a").exists());
         assert_eq!(fs::read_to_string(root.join("b")).unwrap(), "new");
@@ -163,8 +181,8 @@ mod tests {
         let (got, _) = replies(&answer[..]);
         assert!(got[0]
             .1
-            .as_deref()
-            .is_some_and(|e| e.contains("administrator")));
+            .as_ref()
+            .is_err_and(|e| e.contains("administrator")));
         assert!(file.exists());
     }
 
@@ -196,9 +214,9 @@ mod tests {
     #[test]
     fn answers_before_a_damaged_line_are_kept() {
         let input =
-            b"{\"path\":[47,97],\"error\":null}\nnot json\n{\"path\":[47,98],\"error\":null}\n";
+            b"{\"path\":[47,97],\"error\":null,\"freed\":9}\nnot json\n{\"path\":[47,98],\"error\":null}\n";
         let (got, error) = replies(&input[..]);
-        assert_eq!(got, [(PathBuf::from("/a"), None)]);
+        assert_eq!(got, [(PathBuf::from("/a"), Ok(9))]);
         assert!(error.is_some());
     }
 }
