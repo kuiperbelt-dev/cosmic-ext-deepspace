@@ -312,6 +312,14 @@ impl App {
         self.progress.is_some_and(|p| !p.done)
     }
 
+    /// The scan on screen was stopped, so folders may be missing from it.
+    pub fn stopped(&self) -> bool {
+        self.walk.as_ref().is_some_and(|w| {
+            let p = w.progress();
+            p.done && p.canceled
+        })
+    }
+
     /// Where the chart is in its zoom, [`Zoom::NONE`] at rest.
     pub fn zoom_now(&self) -> Zoom {
         match self.zoom {

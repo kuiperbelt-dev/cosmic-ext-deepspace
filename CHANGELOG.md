@@ -2,6 +2,7 @@
 
 ## 0.1.4 (not released yet)
 
+- A stopped scan says that its sizes are incomplete, with "Scan again".
 - Menus are at the left of the window top: File, Edit and View, with each entry's key.
 - Keyboard shortcuts and About open beside the page where there is room.
 - The list of pages is a sidebar like COSMIC's own, and can be reached with Tab.

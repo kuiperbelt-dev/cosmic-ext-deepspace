@@ -212,7 +212,25 @@ pub(crate) fn chart_switch(app: &App) -> Element<'_, Message> {
 /// it.
 pub(crate) fn unseen(app: &App) -> Option<Element<'_, Message>> {
     let sp = theme::spacing();
-    if app.browse.center != ROOT || app.scanning() {
+    if app.scanning() {
+        return None;
+    }
+    if app.stopped() {
+        return Some(
+            container(
+                row::with_capacity(3)
+                    .spacing(sp.space_xs)
+                    .align_y(Alignment::Center)
+                    .push(icon::from_name("dialog-warning-symbolic").size(16))
+                    .push(text::body("Stopped, sizes are incomplete").width(Length::Fill))
+                    .push(button::standard("Scan again").on_press(Message::Rescan)),
+            )
+            .padding([sp.space_xxs, sp.space_xs])
+            .class(theme::Container::Card)
+            .into(),
+        );
+    }
+    if app.browse.center != ROOT {
         return None;
     }
     let unread = app.walk.as_ref().map_or(0, |w| w.tree().live_errors());
@@ -342,7 +360,7 @@ pub(crate) fn status(app: &App) -> Element<'_, Message> {
         .spacing(sp.space_xs)
         .align_y(Alignment::Center);
     let mut bar = None;
-    if let Some(p) = app.progress {
+    if let Some(p) = app.progress.filter(|_| !app.stopped()) {
         let secs = p.elapsed.as_secs_f32();
         r = r.push(
             text::caption(if p.done {
@@ -355,6 +373,8 @@ pub(crate) fn status(app: &App) -> Element<'_, Message> {
         if !p.done {
             bar = Some(scan_bar(&app.bar));
         }
+    } else {
+        r = r.push(widget::space::horizontal().width(Length::Fill));
     }
     let (label, other, hint) = match app.browse.mode {
         Mode::OnDisk => (
