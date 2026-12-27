@@ -81,7 +81,7 @@
   </provides>
 
   <releases>
-    <release version="0.1.4" date="2026-12-27">
+    <release version="0.1.5" date="2026-12-27">
       <description>
         <ul>
           <li>Menus are at the left of the window top: File, Edit and View, with each entry's key</li>
@@ -91,6 +91,14 @@
           <li>Ctrl+Z puts back the latest move to the Trash, Ctrl+O opens a folder, Ctrl+Q quits</li>
           <li>The remove buttons in the review are shorter, so their text is no longer cut in a narrow window</li>
           <li>About has a link to send feedback</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.4" date="2026-12-27">
+      <description>
+        <ul>
+          <li>Duplicates no longer looks in the Trash, where it could keep an older copy and mark your only other copy for deletion</li>
+          <li>When every copy of a file was picked before the search, one is unpicked, and the app says so</li>
         </ul>
       </description>
     </release>

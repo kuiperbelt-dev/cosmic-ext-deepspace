@@ -1,6 +1,6 @@
 # Deepspace changelog
 
-## 0.1.4 (not released yet)
+## 0.1.5 (not released yet)
 
 - A stopped scan says that its sizes are incomplete, with "Scan again".
 - Menus are at the left of the window top: File, Edit and View, with each entry's key.
@@ -11,8 +11,6 @@
 - The remove buttons in the review are shorter, so their text is no longer cut in a narrow window.
 - About has a link to send feedback.
 - Scanning from the start page no longer ends the program in a window 650 or more wide.
-- Duplicates leaves out files in the Trash, so a copy there is never the one that is kept.
-- A duplicate search unticks one copy when all of them were ticked before it.
 - After a new scan, an item that changed since you selected it is no longer selected.
 - When only part of a folder is deleted, the dialog says how many files are gone, and the sizes follow.
 - Empty Trash asks about what is in the Trash now, and deletes only that.
@@ -45,6 +43,11 @@
 - "Choose a folder…" on the start page stays in view however many places are listed.
 - The middle of the chart always gives the folder's size.
 - A folder of many small items says how many on its ring.
+
+## 0.1.4 (2026-12-27)
+
+- Duplicates no longer looks in the Trash. Before, it could keep an older copy there and mark your only other copy for deletion.
+- When every copy of a file was picked before the search, one is unpicked, and the app says so.
 
 ## 0.1.3 (2026-12-25)
 
