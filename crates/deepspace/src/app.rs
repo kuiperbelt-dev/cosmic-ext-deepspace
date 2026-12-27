@@ -1524,7 +1524,9 @@ impl App {
     fn on_menu(&mut self, action: view::MenuAction) -> Task<Message> {
         use view::MenuAction as A;
         let selected = self.browse.selected.as_ref();
-        let path = selected.map(|d| d.path.clone());
+        let path = selected
+            .or(self.browse.folder.as_ref())
+            .map(|d| d.path.clone());
         let message = match action {
             A::OpenFolder => Message::Browse,
             A::StartPage => Message::ShowStart,

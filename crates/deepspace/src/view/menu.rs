@@ -120,6 +120,8 @@ pub(crate) fn menu_bar(app: &App) -> Element<'_, Message> {
     let chosen = app.browse.selected.as_ref().filter(|_| walk);
     let file_chosen = chosen.is_some_and(|d| d.kind == NodeKind::File);
     let markable = chosen.filter(|d| d.id != ROOT);
+    // With no row selected these act on the open folder, as the panel does.
+    let shown = chosen.or(app.browse.folder.as_ref().filter(|_| walk));
     let marked = markable.is_some_and(|d| app.marks.has(d.id));
 
     let file = vec![
@@ -140,8 +142,8 @@ pub(crate) fn menu_bar(app: &App) -> Element<'_, Message> {
         Item::Divider,
         entry("Preview", file_chosen, A::Preview),
         entry("Open", file_chosen, A::OpenFile),
-        entry("Show in Files", chosen.is_some(), A::Reveal),
-        entry("Copy the path", chosen.is_some(), A::CopyPath),
+        entry("Show in Files", shown.is_some(), A::Reveal),
+        entry("Copy the path", shown.is_some(), A::CopyPath),
         entry(mark_label(marked), markable.is_some(), A::Mark),
     ];
     let kind = app.chart_kind;

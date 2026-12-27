@@ -35,6 +35,7 @@
 - The line under the list says when the scan was made, in place of how long it took; "Size on disk" no longer looks like a link.
 - "Clear" shows only when a filter is set.
 - A folder that is gone says so, and the start page still lists the disks.
+- The Edit menu can show the open folder in Files and copy its path.
 
 ## 0.1.3 (2026-12-25)
 
