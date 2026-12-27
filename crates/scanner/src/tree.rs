@@ -105,7 +105,7 @@ pub struct Tree {
     origins: HashMap<NodeId, (NodeId, u32, u8)>,
     /// Each item with other names on disk, and the number of its file.
     shared: HashMap<NodeId, u32>,
-    /// The names in the tree of each such file.
+    /// The names in the tree of each such file. While folders are being listed, the first by path leads.
     files: Vec<Vec<NodeId>>,
     inodes: HashMap<(u64, u64), u32>,
 }
@@ -189,7 +189,15 @@ impl Tree {
 
     fn share(&mut self, id: NodeId, file: u32) {
         self.shared.insert(id, file);
-        self.files[file as usize].push(id);
+        let leads = self.files[file as usize]
+            .first()
+            .is_some_and(|&first| self.path(id) < self.path(first));
+        let names = &mut self.files[file as usize];
+        names.push(id);
+        if leads {
+            let last = names.len() - 1;
+            names.swap(0, last);
+        }
     }
 
     /// Whether the item's file has other names, in the tree or outside it.
@@ -220,14 +228,29 @@ impl Tree {
     /// elsewhere in the tree is counted there from now on.
     fn hand_over(&mut self, gone: NodeId) {
         let leaving = |t: &Tree, id| t.ancestors(id).any(|a| a == gone);
-        let moves: Vec<(NodeId, NodeId)> = self
-            .shared
-            .iter()
-            .filter(|&(&id, _)| !self.counted_elsewhere(id) && leaving(self, id))
-            .filter_map(|(&id, &file)| {
+        // Whichever is less to look through: what goes, or the names of all such files.
+        let going: Vec<NodeId> = if self.nodes[gone as usize].entries as usize <= self.shared.len()
+        {
+            let mut all = vec![gone];
+            let mut at = 0;
+            while at < all.len() {
+                all.extend(self.children(all[at]));
+                at += 1;
+            }
+            all.retain(|id| self.shared.contains_key(id));
+            all
+        } else {
+            let ids = self.shared.keys().copied();
+            ids.filter(|&id| self.is_live(id) && leaving(self, id))
+                .collect()
+        };
+        let moves: Vec<(NodeId, NodeId)> = going
+            .into_iter()
+            .filter(|&id| !self.counted_elsewhere(id))
+            .filter_map(|id| {
                 let stays = |&o: &NodeId| self.is_live(o) && !leaving(self, o);
-                let next = self.files[file as usize].iter().copied().find(stays)?;
-                Some((id, next))
+                let names = &self.files[self.shared[&id] as usize];
+                Some((id, names.iter().copied().find(stays)?))
             })
             .collect();
         for (from, to) in moves {
@@ -263,9 +286,8 @@ impl Tree {
             .iter()
             .copied()
             .find(|&id| !self.counted_elsewhere(id));
-        let first = names.iter().copied().min_by_key(|&id| self.path(id));
-        match (holder, first) {
-            (Some(holder), Some(first)) if holder != first => self.recount(holder, first),
+        match (holder, names.first()) {
+            (Some(holder), Some(&first)) if holder != first => self.recount(holder, first),
             _ => {}
         }
     }
@@ -855,6 +877,40 @@ mod tests {
             let sizes = [ROOT, 1, 2].map(|id| t.size(id, SizeMode::Allocated));
             assert_eq!(sizes, [50, 50, 0], "{first_read}");
         }
+    }
+
+    /// Snapshots: the same files in every folder.
+    #[test]
+    fn many_names_are_listed_and_removed_quickly() {
+        let (folders, files) = (200u32, 500u64);
+        let began = std::time::Instant::now();
+        let mut t = Tree::new(PathBuf::from("/r"), entry(NodeKind::Dir, 0, 0));
+        let names: Vec<String> = (0..folders).map(|f| format!("{f:03}")).collect();
+        let dirs: Vec<_> = names
+            .iter()
+            .map(|n| (n.as_str(), NodeKind::Dir, 0, 0))
+            .collect();
+        let first = t.add_listing(ROOT, &listing(&dirs)).unwrap();
+        // The last folder is read first, so the count moves down with every listing.
+        for f in (0..folders).rev() {
+            let mut l = Listing::default();
+            for i in 0..files {
+                let size = if f == folders - 1 { 10 } else { 0 };
+                l.push(
+                    OsStr::new(&i.to_string()),
+                    entry(NodeKind::File, size, size),
+                );
+                l.share_last(1, i);
+            }
+            t.add_listing(first + f, &l);
+        }
+        assert_eq!(t.size(first, SizeMode::Allocated), files * 10);
+        for f in 0..folders - 1 {
+            t.remove(first + f);
+            assert_eq!(t.size(ROOT, SizeMode::Allocated), files * 10);
+        }
+        assert_eq!(t.size(first + folders - 1, SizeMode::Allocated), files * 10);
+        assert!(began.elapsed() < std::time::Duration::from_secs(20));
     }
 
     #[test]
