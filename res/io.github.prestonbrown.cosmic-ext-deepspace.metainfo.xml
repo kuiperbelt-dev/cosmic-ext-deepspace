@@ -81,6 +81,18 @@
   </provides>
 
   <releases>
+    <release version="0.1.4" date="2026-12-27">
+      <description>
+        <ul>
+          <li>Menus are at the left of the window top: File, Edit and View, with each entry's key</li>
+          <li>Keyboard shortcuts and About open beside the page where there is room</li>
+          <li>The list of pages is a sidebar like COSMIC's own, and can be reached with Tab</li>
+          <li>Search files with Ctrl+F; a narrow window shows a magnifier</li>
+          <li>Ctrl+Z puts back the latest move to the Trash, Ctrl+O opens a folder, Ctrl+Q quits</li>
+          <li>The remove buttons in the review are shorter, so their text is no longer cut in a narrow window</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.3" date="2026-12-25">
       <description>
         <ul>

@@ -23,8 +23,12 @@ Budgets, on a warm cache with 4.3 million entries: scan under 1.5 s in the app, 
 
 ## Window
 
-- **Sidebar:** disks with a used/free bar, places (Home, Downloads, Trash), recent folders, "Choose folder". Below them
-  the tools: Cleanup, Largest files, Old files, What grew.
+- **Header:** sidebar button, the File, Edit and View menus, "Choose another folder", the search box (a magnifier in a
+  narrow window) and "Scan again".
+- **Start page:** disks with a used/free bar, the home folder, recent folders, "Choose a folder…".
+- **Sidebar:** the pages of a scan (Overview, Cleanup, Largest files, Old files, Duplicates, What grew) over the
+  scanned disk's free space. It lies over the page below 650 wide.
+- **Drawer:** Keyboard shortcuts and About, beside the page where both have room.
 - **Main area:** path bar, then the list (largest first, with a share bar) beside the sunburst. Hovering or selecting
   in one marks the other. Narrow windows show one at a time.
 - **Sunburst:** dark center with name and size, hairline dividers instead of wide gaps, so angles stay true to size.

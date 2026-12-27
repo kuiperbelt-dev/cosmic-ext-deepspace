@@ -27,8 +27,8 @@ folder with Deepspace from your file manager.
 
 The chart fills while the scan runs. A bar shows progress and, after a few seconds, the time left. The first
 scan of a folder has nothing to measure against, so its bar moves without filling. The stop button at the top
-right stops a scan; afterward it scans the folder again. The house button at the top left goes back to the start
-page.
+right stops a scan; afterward it scans the folder again. The house button beside the menus, or **File**, **Disks
+and folders**, goes back to the start page. A narrow window has only the menu entry.
 
 A scan reads names, sizes and dates. It does not follow symbolic links or enter other mounted disks, and a file
 with several hard links is counted once.
@@ -41,11 +41,13 @@ The ring chart shows the folder named in the middle. The inner ring is what is d
 further out is one level deeper, and the angle of a segment is its share of the folder. Items too small to draw
 are merged into a grayish segment.
 
-The list on the left switches between the Overview, Cleanup and the other pages. The button at the top left
-shows or hides it. In a window narrower than 980 pixels it starts hidden, and in a very narrow one it covers the
-page until you pick something. A small window also puts the list under the chart and the details under a list,
-and leaves out the charts above lists. A window that is both narrow and very short also leaves out the Overview
-chart.
+The sidebar switches between the Overview, Cleanup and the other pages. The button at the top left, or **View**,
+**Show sidebar**, shows or hides it. In a window narrower than 980 pixels it starts hidden, and in a window
+narrower than 650 it lies over the page until you pick something. A small window also puts the list under the
+chart and the details under a list, and leaves out the charts above lists. A window that is both narrow and very
+short also leaves out the Overview chart.
+
+The **File**, **Edit** and **View** menus hold what the buttons do, and the keys.
 
 - Click a folder, in the chart or in the list, to open it.
 - Click the middle of the ring chart, or the up button above the chart, to go back up. At the top of a scan, the up button
@@ -136,7 +138,8 @@ system:
 have not changed for a year, also up to 300. Each page has a chart, of file types or of ages; click a bar to narrow the list,
 and click it again to widen it.
 
-When the scan is done, type in **Find by name** to search files and folders. Plain text matches any part of a
+When the scan is done, type in **Search files** to search files and folders; <kbd>Ctrl</kbd>+<kbd>F</kbd> goes there.
+A narrow window has a magnifier that opens the box. Plain text matches any part of a
 name; with `*` or `?` the whole name has to match. Case is ignored. Up to 300 results are listed, largest first.
 
 Under each chart, and on the search page, you can filter by type, smallest size and how long ago a file
@@ -183,7 +186,7 @@ The last ten scans of each folder are kept. Stopped scans and administrator scan
 
 ## Removing items
 
-Mark items with a tick box, the trash button in the panel, a right-click in the list, or <kbd>Delete</kbd>.
+Mark items with a tick box, the remove button in the panel, a right-click in the list, or <kbd>Delete</kbd>.
 Marking a folder marks everything in it, including what is added to it before you remove it. A bar at the bottom
 shows how much is marked. **Clear** unmarks everything. **Review…** opens the list once the scan is done. Marks
 are forgotten when you scan again or leave the scan.
@@ -204,7 +207,7 @@ choice; otherwise the dialog names them, and **Move to Trash** leaves them marke
 **Stop** finishes the item being removed and starts no other. Closing the window does the same.
 
 When everything went well the dialog closes and a short message says what was done. After a move to the Trash it
-has **Undo**, which puts the items back where they were. Nothing at the old place is replaced: an item whose name
+has **Undo** (also <kbd>Ctrl</kbd>+<kbd>Z</kbd> and in the **Edit** menu), which puts the items back where they were. Nothing at the old place is replaced: an item whose name
 is taken, or whose folder is gone, stays in the Trash. The message goes away after a few seconds; after that, use
 the Trash in your file manager.
 
@@ -275,6 +278,10 @@ Press <kbd>Ctrl</kbd>+<kbd>?</kbd> to see this list in the app.
 | Backspace, Left or Alt+Up | Up one folder |
 | Space | Preview the selected file |
 | Delete | Mark the selected item for removal, or unmark it |
+| Ctrl+F | Search |
+| Ctrl+O | Open a folder |
+| Ctrl+Z | Undo the latest move to the Trash |
+| Ctrl+W, Ctrl+Q | Close the window, quit |
 | Ctrl+? | Show or hide the keyboard shortcuts |
 | Esc | Close the dialog, menu or panel, clear the search, or deselect |
 

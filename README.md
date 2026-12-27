@@ -32,7 +32,7 @@ administrator scans and deletes), and suggests `cosmic-ext-previewer` (for previ
 ## Using it
 
 Start Deepspace from the app library, or run `cosmic-ext-deepspace FOLDER`. Click a disk or folder, open
-folders in the chart, and mark what you want gone with the trash button, a tick box or <kbd>Delete</kbd>. **Review…** lists the
+folders in the chart, and mark what you want gone with the remove button, a tick box or <kbd>Delete</kbd>. **Review…** lists the
 marked items before anything happens. <kbd>Ctrl</kbd>+<kbd>?</kbd> shows the keys.
 
 ## Where data is stored

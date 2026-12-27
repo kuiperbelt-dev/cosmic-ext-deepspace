@@ -1,5 +1,14 @@
 # Deepspace changelog
 
+## 0.1.4 (not released yet)
+
+- Menus are at the left of the window top: File, Edit and View, with each entry's key.
+- Keyboard shortcuts and About open beside the page where there is room.
+- The list of pages is a sidebar like COSMIC's own, and can be reached with Tab.
+- Search files with Ctrl+F; a narrow window shows a magnifier.
+- Ctrl+Z puts back the latest move to the Trash, Ctrl+O opens a folder, Ctrl+Q quits.
+- The remove buttons in the review are shorter, so their text is no longer cut in a narrow window.
+
 ## 0.1.3 (2026-12-25)
 
 - Keeps running when its log cannot be written.
