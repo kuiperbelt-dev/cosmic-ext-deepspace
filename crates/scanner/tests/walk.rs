@@ -85,7 +85,10 @@ fn a_copy_in_a_trash_is_not_a_duplicate() {
     got.sort();
     assert_eq!(
         got,
-        [["alex/Pictures/two", "disk/two"], ["alex/Trash/three", "disk/three"]]
+        [
+            ["alex/Pictures/two", "disk/two"],
+            ["alex/Trash/three", "disk/three"]
+        ]
     );
     // A scan of the Trash itself has none.
     let trash = home.join(".local/share/Trash");
