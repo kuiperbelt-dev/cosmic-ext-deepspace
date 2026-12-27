@@ -9,6 +9,7 @@
 - Ctrl+Z puts back the latest move to the Trash, Ctrl+O opens a folder, Ctrl+Q quits.
 - The remove buttons in the review are shorter, so their text is no longer cut in a narrow window.
 - About has a link to send feedback.
+- Scanning from the start page no longer ends the program in a window 650 or more wide.
 
 ## 0.1.3 (2026-12-25)
 

@@ -341,6 +341,40 @@ pub(crate) fn kept_size(size: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::Flags;
+    use cosmic::app::Core;
+    use cosmic::{Application, ApplicationExt};
+    use cosmic_ext_parts::named::screen::Screen;
+    use std::sync::Arc;
+
+    /// The app on its start page.
+    pub(super) fn app() -> App {
+        App::init(Core::default(), Flags { path: None }).0
+    }
+
+    /// A finished scan of an empty folder.
+    pub(super) fn walk() -> Arc<scanner::Walk> {
+        let dir = tempfile::tempdir().unwrap();
+        let walk = scanner::Walk::start(dir.path(), scanner::WalkOptions::default()).unwrap();
+        while !walk.progress().done {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        Arc::new(walk)
+    }
+
+    #[test]
+    fn the_window_shows_a_scan_after_the_start_page_and_the_start_page_after_a_scan() {
+        let walk = walk();
+        for width in [460.0, 640.0, 900.0, 1100.0, 1600.0] {
+            let mut app = app();
+            let mut screen = Screen::new(width, 780.0);
+            app.window_w = width;
+            for shown in [None, Some(&walk), Some(&walk), None, None] {
+                app.walk = shown.cloned();
+                screen.show(app.view_main(), None);
+            }
+        }
+    }
 
     #[test]
     fn counts_read_naturally() {

@@ -5,6 +5,7 @@ use crate::keys::{Shortcut, KEYS};
 use cosmic::iced::keyboard::Key;
 use cosmic::widget::menu::key_bind::Modifier;
 use cosmic::widget::menu::{self, Item, ItemHeight, ItemWidth, KeyBind};
+use cosmic_ext_parts::named::alone;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -132,7 +133,7 @@ pub(crate) fn menu_bar(app: &App) -> Element<'_, Message> {
         Item::Divider,
         Item::Button(format!("About {}…", crate::APP_NAME), None, A::About),
     ];
-    widget::responsive_menu_bar()
+    let bar = widget::responsive_menu_bar()
         .item_height(ItemHeight::Dynamic(40))
         .item_width(ItemWidth::Uniform(300))
         .into_element(
@@ -145,7 +146,9 @@ pub(crate) fn menu_bar(app: &App) -> Element<'_, Message> {
                 ("Edit".to_string(), edit),
                 ("View".to_string(), view),
             ],
-        )
+        );
+    // The bar is known by name, and with a scan the header has buttons on both sides of it.
+    alone(bar)
 }
 
 #[cfg(test)]

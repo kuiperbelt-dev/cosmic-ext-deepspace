@@ -54,16 +54,12 @@ pub(crate) fn drawer(app: &App, which: Drawer) -> drawer::Drawer<'_, Message> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tests::{app, walk};
     use super::info;
-    use crate::app::{App, Drawer, Flags, Message};
+    use crate::app::{Drawer, Message};
     use crate::keys::Shortcut;
-    use cosmic::app::Core;
     use cosmic::Application;
     use cosmic_ext_parts::search::Form;
-
-    fn app() -> App {
-        App::init(Core::default(), Flags { path: None }).0
-    }
 
     #[test]
     fn the_entry_opens_the_drawer_and_closes_it() {
@@ -96,15 +92,6 @@ mod tests {
         let _ = app.update(Message::SearchEscape);
         assert!(app.query.is_empty());
         assert_eq!(app.search_form(), Some(Form::Button));
-    }
-
-    fn walk() -> std::sync::Arc<scanner::Walk> {
-        let dir = tempfile::tempdir().unwrap();
-        let walk = scanner::Walk::start(dir.path(), scanner::WalkOptions::default()).unwrap();
-        while !walk.progress().done {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        std::sync::Arc::new(walk)
     }
 
     #[test]
