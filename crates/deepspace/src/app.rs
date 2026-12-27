@@ -247,6 +247,8 @@ pub struct App {
     /// Removed items not yet taken out of the tree, because a list build
     /// was reading it; the UI thread never waits for one.
     pending_removals: Vec<(NodeId, Option<PathBuf>)>,
+    /// What was marked before a new scan, to mark again when it is done.
+    marks_to_keep: Vec<PathBuf>,
     /// Items put back, to be returned to the tree the same way.
     pending_restores: Vec<NodeId>,
     pub toasts: Toasts<Message>,
@@ -356,7 +358,13 @@ impl App {
             Ok(walk) => {
                 self.as_admin = false;
                 let root = walk.tree().root_path().to_path_buf();
+                let keep = self.marked_paths(&root);
                 let shown = self.show_walk(Arc::new(walk));
+                self.marks_to_keep = keep;
+                // Even a scan that is over already is finished by a tick.
+                if let Some(p) = &mut self.progress {
+                    p.done = false;
+                }
                 self.scan_root = Some(root.clone());
                 Task::batch([shown, self.expect(root)])
             }
@@ -365,6 +373,33 @@ impl App {
                 Task::none()
             }
         }
+    }
+
+    /// The user's marked items that a scan of `root` will read, waiting
+    /// ones included.
+    fn marked_paths(&self, root: &Path) -> Vec<PathBuf> {
+        let Some(walk) = &self.walk else {
+            return Vec::new();
+        };
+        let tree = walk.tree();
+        let marked = self.dupes.own_marks(&self.marks).map(|id| tree.path(id));
+        marked
+            .chain(self.marks_to_keep.iter().cloned())
+            .filter(|p| p.starts_with(root))
+            .collect()
+    }
+
+    /// Marks again what was marked before this scan and is still there.
+    fn keep_marks(&mut self) {
+        let Some(walk) = self.walk.clone() else {
+            return;
+        };
+        let paths = std::mem::take(&mut self.marks_to_keep);
+        let ids: Vec<NodeId> = {
+            let tree = walk.tree();
+            paths.iter().filter_map(|p| tree.find(p)).collect()
+        };
+        ids.into_iter().for_each(|id| self.mark(id));
     }
 
     /// Works out on a worker what a scan of `root` should reach: a disk
@@ -412,6 +447,7 @@ impl App {
             self.lists_gen += 1;
             self.search_gen += 1;
             self.marks.clear();
+            self.marks_to_keep.clear();
             self.targets.clear();
             self.pending_removals.clear();
             self.pending_restores.clear();
@@ -944,6 +980,7 @@ impl App {
                     ..Browse::default()
                 };
                 self.marks.clear();
+                self.marks_to_keep.clear();
                 self.targets.clear();
                 return self.load_disks();
             }
@@ -977,6 +1014,7 @@ impl App {
                     }
                     self.refresh();
                     if !self.scanning() {
+                        self.keep_marks();
                         return Task::batch([
                             self.load_disks(),
                             self.build_lists(),
@@ -1608,6 +1646,7 @@ impl Application for App {
             pending_admin: None,
             pending_removals: Vec::new(),
             pending_restores: Vec::new(),
+            marks_to_keep: Vec::new(),
             toasts: Toasts::new(Message::CloseToast),
             undo: Vec::new(),
             undo_count: 0,

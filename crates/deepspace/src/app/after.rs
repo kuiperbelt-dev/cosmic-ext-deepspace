@@ -407,6 +407,40 @@ mod tests {
         assert_eq!(walk.tree().find(&dir.path().join("a")), Some(id));
     }
 
+    #[test]
+    fn marks_stay_through_a_new_scan_while_their_items_exist() {
+        let (dir, mut app, _) = app();
+        std::fs::write(dir.path().join("gone"), "x").unwrap();
+        let scan = |app: &mut App, message| {
+            let _ = app.update(message);
+            while app.scanning() {
+                std::thread::sleep(Duration::from_millis(200));
+                let _ = app.update(Message::Tick);
+            }
+        };
+        scan(&mut app, Message::Scan(dir.path().to_path_buf()));
+        let find = |app: &App, name: &str| {
+            let tree = app.walk.as_ref().unwrap().tree();
+            tree.find(&dir.path().join(name)).unwrap()
+        };
+        let marked = |app: &App| {
+            let tree = app.walk.as_ref().unwrap().tree();
+            let ids = app.marks.ids().iter();
+            ids.map(|&id| tree.path(id)).collect::<Vec<_>>()
+        };
+        for name in ["a/f", "gone"] {
+            let id = find(&app, name);
+            let _ = app.update(Message::Mark(id));
+        }
+        std::fs::remove_file(dir.path().join("gone")).unwrap();
+        scan(&mut app, Message::Rescan);
+        assert_eq!(marked(&app), [dir.path().join("a/f")]);
+        // Down into the folder and up to the one above it again.
+        scan(&mut app, Message::Scan(dir.path().join("a")));
+        scan(&mut app, Message::ScanParent);
+        assert_eq!(marked(&app), [dir.path().join("a/f")]);
+    }
+
     /// Two copies of one file, one of them in a folder: the last one is not
     /// ticked in any way a person can ask for it, and the app says why.
     #[test]

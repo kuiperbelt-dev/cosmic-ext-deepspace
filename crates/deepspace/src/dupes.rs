@@ -264,6 +264,12 @@ impl State {
         }
     }
 
+    /// The marks the user made, without the copies a search marked.
+    pub fn own_marks<'a>(&'a self, marks: &'a Marks) -> impl Iterator<Item = NodeId> + 'a {
+        let ids = marks.ids().iter().copied();
+        ids.filter(|id| !self.premarked.contains(id))
+    }
+
     /// The user unticked or ticked this copy themselves.
     pub fn forget_premark(&mut self, id: NodeId) {
         self.premarked.remove(&id);
