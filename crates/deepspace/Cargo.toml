@@ -10,9 +10,11 @@ name = "cosmic-ext-deepspace"
 path = "src/main.rs"
 
 [dependencies]
+# Menus, drawer, sidebar, search box and empty page, the same in every app (vendor/README.md).
+cosmic-ext-parts = { path = "../../vendor/cosmic-ext-parts" }
 scanner = { path = "../scanner" }
 # single-instance: without it, libcosmic drops all text from input methods.
-libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = ["winit", "wayland", "tokio", "multi-window", "xdg-portal", "about", "single-instance"] }
+libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["winit", "wayland", "tokio", "multi-window", "xdg-portal", "about", "single-instance"] }
 jiff = "0.2"
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 libc = "0.2"
@@ -28,5 +30,6 @@ unicode-bidi = "0.3"
 crc32fast = "1"
 
 [dev-dependencies]
+cosmic-ext-parts = { path = "../../vendor/cosmic-ext-parts", features = ["screen"] }
 tempfile = "3"
 proptest = "1"

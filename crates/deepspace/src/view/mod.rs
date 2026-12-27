@@ -1,6 +1,7 @@
 //! The widgets, built from the app's state.
 
 use crate::app::{App, Message, Page};
+use crate::shape::{self, Sidebar};
 use crate::browse::{Details, Mode, Row};
 use crate::chart;
 use crate::chart::Zoom;
@@ -17,6 +18,7 @@ use cosmic::iced::widget::{canvas, container::Style as BoxStyle};
 use cosmic::iced::{Alignment, Background, Border, Color, Length};
 use cosmic::widget::{self, button, column, container, icon, mouse_area, row, text, tooltip};
 use cosmic::{theme, Element};
+use cosmic_ext_parts::{empty, search, sidebar};
 use scanner::Removal;
 use scanner::{format_size, Disk, NodeKind, ROOT};
 use std::path::{Path, PathBuf};
@@ -26,11 +28,13 @@ mod dialog;
 mod duplicates;
 mod finder;
 mod map;
+mod menu;
 mod start;
 
-use about::menu;
 pub(crate) use about::{drawer, info as about_info};
 pub use dialog::review;
+pub use menu::MenuAction;
+use menu::menu_bar;
 pub(crate) use dialog::DIALOG_MAIN;
 use dialog::*;
 use duplicates::*;
@@ -40,9 +44,6 @@ use map::*;
 use start::*;
 
 pub(crate) const PANEL_W: f32 = 340.0;
-pub(crate) const SIDEBAR_W: f32 = 220.0;
-/// Below this window width the page list starts closed.
-pub(crate) const WITH_SIDEBAR: f32 = 980.0;
 pub(crate) const PLACES_W: f32 = 420.0;
 /// Below this page width the list goes under the chart, and the details
 /// under a list.
@@ -85,47 +86,72 @@ pub(crate) fn thousands(n: u64) -> String {
 
 // ---- header
 
+/// Below this window width the header has no room for the way back to the start page; the File menu has it.
+const HOME_BUTTON: f32 = 650.0;
+
 pub(crate) fn header_start(app: &App) -> Vec<Element<'_, Message>> {
-    if app.walk.is_none() {
-        return Vec::new();
+    let mut v = Vec::with_capacity(3);
+    if app.walk.is_some() {
+        v.push(
+            widget::nav_bar_toggle()
+                .active(app.shape().sidebar != Sidebar::Hidden)
+                .on_toggle(Message::ToggleSidebar)
+                .into(),
+        );
     }
-    vec![tip(
-        button::icon(icon::from_name("go-home-symbolic")).on_press(Message::ShowStart),
-        "Choose another folder",
-    )]
+    v.push(menu_bar(app));
+    if app.walk.is_some() && app.window_w >= HOME_BUTTON {
+        v.push(tip(
+            button::icon(icon::from_name("go-home-symbolic")).on_press(Message::ShowStart),
+            "Choose another folder",
+        ));
+    }
+    v
+}
+
+fn search_box(app: &App, form: search::Form) -> Element<'_, Message> {
+    search::field(
+        form,
+        app.search_id.clone(),
+        "Search files".into(),
+        app.query.as_str(),
+        Message::Search,
+        Message::CloseSearch,
+    )
 }
 
 pub(crate) fn header_center(app: &App) -> Vec<Element<'_, Message>> {
-    if app.walk.is_none() || app.scanning() {
-        return Vec::new();
+    match app.search_form() {
+        Some(form @ search::Form::Header(_)) => vec![search_box(app, form)],
+        _ => Vec::new(),
     }
-    let input = widget::search_input("Find by name", app.query.as_str())
-        .on_input(Message::Search)
-        .width(Length::Fill);
-    let input = if app.query.is_empty() {
-        input
-    } else {
-        input.on_clear(Message::Search(String::new()))
-    };
-    vec![container(input).max_width(300.0).into()]
 }
 
 pub(crate) fn header_end(app: &App) -> Vec<Element<'_, Message>> {
-    if app.walk.is_none() {
-        return vec![menu(app)];
+    let mut v = Vec::with_capacity(2);
+    if matches!(
+        app.search_form(),
+        Some(search::Form::Button | search::Form::Line)
+    ) {
+        v.push(search::magnifier(
+            "Search (Ctrl+F)".into(),
+            Message::OpenSearch,
+        ));
     }
-    let action = if app.scanning() {
-        tip(
-            button::icon(icon::from_name("process-stop-symbolic")).on_press(Message::StopScan),
-            "Stop the scan",
-        )
-    } else {
-        tip(
-            button::icon(icon::from_name("view-refresh-symbolic")).on_press(Message::Rescan),
-            "Scan again",
-        )
-    };
-    vec![action, menu(app)]
+    if app.walk.is_some() {
+        v.push(if app.scanning() {
+            tip(
+                button::icon(icon::from_name("process-stop-symbolic")).on_press(Message::StopScan),
+                "Stop the scan",
+            )
+        } else {
+            tip(
+                button::icon(icon::from_name("view-refresh-symbolic")).on_press(Message::Rescan),
+                "Scan again",
+            )
+        });
+    }
+    v
 }
 
 pub(crate) fn tip<'a>(
@@ -137,13 +163,58 @@ pub(crate) fn tip<'a>(
 
 // ---- pages
 
-pub(crate) fn page(app: &App) -> Element<'_, Message> {
+/// The page list and the page. The page keeps its place among the widgets however the list is shown.
+pub(crate) fn window(app: &App) -> Element<'_, Message> {
+    let at = app.shape().sidebar;
+    let side: Element<'_, Message> = match at {
+        Sidebar::Beside => side_panel(app, false),
+        _ => widget::space::horizontal().width(Length::Shrink).into(),
+    };
+    let base = row::with_capacity(2)
+        .push(side)
+        .push(container(page(app)).width(Length::Fill));
+    let mut layers = cosmic::iced::widget::stack![base]
+        .width(Length::Fill)
+        .height(Length::Fill);
+    if at == Sidebar::Over {
+        let outside = mouse_area(
+            widget::space::horizontal()
+                .width(Length::Fill)
+                .height(Length::Fill),
+        )
+        .on_press(Message::ToggleSidebar);
+        layers = layers.push(cosmic::iced::widget::opaque(
+            row::with_capacity(2)
+                .push(side_panel(app, true))
+                .push(outside),
+        ));
+    }
+    layers.into()
+}
+
+fn side_panel(app: &App, over: bool) -> Element<'_, Message> {
+    container(sidebar(app, over))
+        .padding(cosmic::iced::Padding {
+            top: 0.0,
+            right: if over { 0.0 } else { shape::MARGIN },
+            bottom: shape::MARGIN,
+            left: 0.0,
+        })
+        .into()
+}
+
+fn page(app: &App) -> Element<'_, Message> {
     let body = if app.walk.is_some() {
         browse(app)
     } else {
         start(app)
     };
-    let mut col = column::with_capacity(3).push(body);
+    let mut col = column::with_capacity(4);
+    if let Some(form @ search::Form::Line) = app.search_form() {
+        let sp = theme::spacing();
+        col = col.push(container(search_box(app, form)).padding([0, 0, sp.space_xs, 0]));
+    }
+    col = col.push(body);
     if let Some(note) = &app.note {
         col = col.push(note_bar(note));
     }
@@ -151,6 +222,16 @@ pub(crate) fn page(app: &App) -> Element<'_, Message> {
         col = col.push(review_bar(app));
     }
     col.height(Length::Fill).into()
+}
+
+/// The corners of rows and cards, as the desktop's theme has them.
+pub(crate) fn corners() -> [f32; 4] {
+    theme::active().cosmic().radius_s()
+}
+
+/// A page with nothing to list.
+pub(crate) fn nothing<'a>(icon_name: &'static str, title: impl Into<String>) -> Element<'a, Message> {
+    empty::page(icon_name, title).view()
 }
 
 pub(crate) fn note_bar(note: &str) -> Element<'_, Message> {

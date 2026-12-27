@@ -16,22 +16,22 @@ pub(crate) fn finder(app: &App, page: Page, size: cosmic::iced::Size) -> Element
         } else {
             "Looking…"
         };
-        return container(text::body(wait)).center(Length::Fill).into();
+        return nothing("system-search-symbolic", wait);
     };
-    let (title, about, rows): (String, &str, &[FileRow]) = match page {
+    let (title, about, rows): (String, Option<&str>, &[FileRow]) = match page {
         Page::Largest => (
             "Largest files".into(),
-            "The biggest single files in this scan.",
+            None,
             &lists.largest,
         ),
         Page::Old => (
             "Old files".into(),
-            "Files over 10 MiB that haven't changed in a year.",
+            Some("Over 10 MiB, unchanged for a year"),
             &lists.old,
         ),
         Page::Search => (
             format!("Names with “{}”", app.query),
-            "Largest first.",
+            None,
             &app.found,
         ),
         Page::Cleanup => return cleanup(app, lists, size),
@@ -47,7 +47,7 @@ pub(crate) fn finder(app: &App, page: Page, size: cosmic::iced::Size) -> Element
     let mut body = column::with_capacity(5)
         .spacing(sp.space_xxs)
         .push(text::title4(title))
-        .push(text::caption(about));
+        .push_maybe(about.map(text::caption));
     if let Some(chart) = chart.filter(|_| room_for_chart(size)) {
         body = body.push(pagechart::widget(chart));
     }
@@ -190,9 +190,11 @@ pub(crate) fn file_list_of<'a>(
 ) -> Element<'a, Message> {
     let sp = theme::spacing();
     if rows.is_empty() {
-        return container(text::body("Nothing found"))
-            .center(Length::Fill)
-            .into();
+        let says = match app.page {
+            Page::Search => "No results",
+            _ => "Nothing found",
+        };
+        return nothing("system-search-symbolic", says);
     }
     let mut col = column::with_capacity(rows.len());
     for r in rows {
@@ -229,7 +231,7 @@ pub(crate) fn file_list_of<'a>(
             button::custom(line)
                 .padding([sp.space_xxs, sp.space_xs])
                 .width(Length::Fill)
-                .class(theme::Button::ListItem([8.0; 4]))
+                .class(theme::Button::ListItem(corners()))
                 .selected(selected)
                 .on_press(Message::Select(r.id)),
         );
@@ -244,9 +246,7 @@ pub(crate) fn cleanup<'a>(
 ) -> Element<'a, Message> {
     let sp = theme::spacing();
     if lists.cleanup.is_empty() && lists.commands.is_empty() {
-        return container(text::body("Nothing to clean up in this folder"))
-            .center(Length::Fill)
-            .into();
+        return nothing("edit-clear-all-symbolic", "Nothing to clean up");
     }
     let only = match app.filter {
         Some(Filter::Kind(k)) if lists.cleanup.iter().any(|g| g.kind == k) => Some(k),
@@ -296,7 +296,7 @@ pub(crate) fn cleanup<'a>(
             button::custom(line)
                 .padding([sp.space_xs, sp.space_s])
                 .width(Length::Fill)
-                .class(theme::Button::ListItem([8.0; 4]))
+                .class(theme::Button::ListItem(corners()))
                 .selected(i == current)
                 .on_press(Message::Group(i)),
         );
@@ -305,8 +305,7 @@ pub(crate) fn cleanup<'a>(
         Some(g) => group_pane(app, g, size.width < GROUPS_BESIDE),
         None => commands(&lists.commands),
     };
-    let intro = text::caption("Nothing is picked for you. Tick what you want gone, then review.");
-    let mut side = column::with_capacity(3).spacing(sp.space_s).push(intro);
+    let mut side = column::with_capacity(2).spacing(sp.space_s);
     if let Some(k) = only {
         side = side.push(chip(Filter::Kind(k), "Showing one kind".into()));
     }
@@ -437,7 +436,7 @@ pub(crate) fn grew(app: &App, size: cosmic::iced::Size) -> Element<'_, Message> 
         } else {
             "Comparing…"
         };
-        return container(text::body(wait)).center(Length::Fill).into();
+        return nothing("go-up-symbolic", wait);
     };
     let about = match g.since.and_then(date_time) {
         Some(day) => format!("Folders that changed size since the scan on {day}. Sizes on disk."),
@@ -474,7 +473,7 @@ pub(crate) fn grew(app: &App, size: cosmic::iced::Size) -> Element<'_, Message> 
             button::custom(line)
                 .padding([sp.space_xxs, sp.space_xs])
                 .width(Length::Fill)
-                .class(theme::Button::ListItem([8.0; 4]))
+                .class(theme::Button::ListItem(corners()))
                 .on_press_maybe(id.map(Message::Press)),
         );
     }
@@ -486,9 +485,10 @@ pub(crate) fn grew(app: &App, size: cosmic::iced::Size) -> Element<'_, Message> 
         col = col.push(text::caption(e.as_str()));
     }
     if g.since.is_some() && g.changes.is_empty() {
-        col = col.push(
-            container(text::body("No folder of 10 MiB or more changed size")).center(Length::Fill),
-        );
+        col = col.push(nothing(
+            "go-up-symbolic",
+            "No folder of 10 MiB or more changed size",
+        ));
     } else if !g.changes.is_empty() {
         if room_for_chart(size) {
             col = col.push(pagechart::widget(pagechart::grew(g, &root)));

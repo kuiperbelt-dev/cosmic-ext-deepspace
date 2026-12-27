@@ -5,9 +5,12 @@ use super::*;
 pub(crate) fn start(app: &App) -> Element<'_, Message> {
     let sp = theme::spacing();
     let mut col = column::with_capacity(12)
-        .width(Length::Fixed(PLACES_W))
+        .max_width(PLACES_W)
         .spacing(sp.space_xxs)
-        .push(text::title3("What's using your disk?"))
+        .push(
+            container(text::title3("What's using your disk?"))
+                .center_x(Length::Fill),
+        )
         .push(widget::space::vertical().height(sp.space_xs));
     for d in &app.disks {
         col = col.push(disk_card(d));
@@ -44,8 +47,12 @@ pub(crate) fn start(app: &App) -> Element<'_, Message> {
     }
     col = col
         .push(widget::space::vertical().height(sp.space_s))
-        .push(button::suggested("Choose a folder…").on_press(Message::Browse));
-    container(widget::scrollable(col))
+        .push(
+            container(button::suggested("Choose a folder…").on_press(Message::Browse))
+                .center_x(Length::Fill),
+        );
+    let middle = container(col).padding([0, sp.space_s]).center_x(Length::Fill);
+    container(widget::scrollable(middle))
         .center(Length::Fill)
         .into()
 }
@@ -85,7 +92,7 @@ pub(crate) fn disk_card(d: &Disk) -> Element<'_, Message> {
     )
     .padding([sp.space_xs, sp.space_s])
     .width(Length::Fill)
-    .class(theme::Button::ListItem([8.0; 4]))
+    .class(theme::Button::ListItem(corners()))
     .on_press(Message::Scan(d.mount.clone()))
     .into()
 }
@@ -117,7 +124,7 @@ pub(crate) fn place<'a>(
     )
     .padding([sp.space_xs, sp.space_s])
     .width(Length::Fill)
-    .class(theme::Button::ListItem([8.0; 4]))
+    .class(theme::Button::ListItem(corners()))
     .on_press(Message::Scan(PathBuf::from(path)))
     .into()
 }

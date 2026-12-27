@@ -15,13 +15,13 @@ pub fn alone<'a, M: Clone + 'a>(named: impl Into<Element<'a, M>>) -> Element<'a,
 }
 
 /// A window without a desktop, which keeps the widgets' state from one view to the next as the real one does.
-#[cfg(test)]
+#[cfg(any(test, feature = "screen"))]
 pub mod screen {
     use cosmic::iced::core::renderer::{Headless, Style};
     use cosmic::iced::core::widget::operation::{Operation, Outcome, black_box, focusable};
     use cosmic::iced::core::{Event, clipboard, window};
     use cosmic::iced::runtime::user_interface::{Cache, UserInterface};
-    use cosmic::iced::{Color, Pixels, Size, mouse};
+    use cosmic::iced::{Color, Pixels, Point, Size, mouse};
     use cosmic::{Element, widget::Id};
 
     pub struct Screen {
@@ -42,6 +42,23 @@ pub mod screen {
                 cache: Cache::default(),
                 size: Size::new(width, height),
             }
+        }
+
+        /// Hands `view` one event with the pointer at `at`. Returns what the view sent.
+        pub fn send<M>(&mut self, view: Element<'_, M>, event: Event, at: Option<Point>) -> Vec<M> {
+            let cache = std::mem::take(&mut self.cache);
+            let mut ui = UserInterface::build(view, self.size, cache, &mut self.renderer);
+            let pointer = at.map_or(mouse::Cursor::Unavailable, mouse::Cursor::Available);
+            let mut sent = Vec::new();
+            ui.update(
+                &[event],
+                pointer,
+                &mut self.renderer,
+                &mut clipboard::Null,
+                &mut sent,
+            );
+            self.cache = ui.into_cache();
+            sent
         }
 
         /// Draws one frame of `view`, first giving the keyboard to `focus`. Returns what has the keyboard then.

@@ -16,7 +16,7 @@ pub mod leave;
 pub mod lists;
 // The same file in every app that has it, in the 2024 style.
 #[rustfmt::skip]
-mod named;
+mod shape;
 pub mod pagechart;
 pub mod prefs;
 pub mod preview;

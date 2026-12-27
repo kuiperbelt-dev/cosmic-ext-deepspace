@@ -19,7 +19,7 @@ pub(crate) fn duplicates(app: &App, size: cosmic::iced::Size) -> Element<'_, Mes
                 column::with_capacity(2)
                     .push(text::title4("Duplicate files"))
                     .push(text::caption(
-                        "Files with identical content. In the groups listed, the oldest copy is kept and the others are picked.",
+                        "In each group the oldest copy is kept and the others are picked",
                     )),
             )
             .push(controls(app));
@@ -82,7 +82,13 @@ fn controls(app: &App) -> Element<'_, Message> {
             } else {
                 "Find duplicates"
             };
-            r = r.push(button::suggested(label).on_press(Message::DupesFind));
+            // The bar under marked items has the accent then.
+            let find = if app.marks.is_empty() {
+                button::suggested(label)
+            } else {
+                button::standard(label)
+            };
+            r = r.push(find.on_press(Message::DupesFind));
             if matches!(d.phase, Phase::Stopped) {
                 r = r.push(text::caption("Stopped"));
             }
@@ -95,7 +101,7 @@ fn results(app: &App) -> Element<'_, Message> {
     let sp = theme::spacing();
     let d = &app.dupes;
     if d.live.is_empty() {
-        return text::body("No duplicates").into();
+        return nothing("edit-copy-symbolic", "No duplicates");
     }
     let mut summary = format!(
         "{} in {} · {} could be freed",
@@ -184,7 +190,7 @@ fn copy_row<'a>(
     let cell = button::custom(line)
         .padding([sp.space_xxs, sp.space_xs])
         .width(Length::Fill)
-        .class(theme::Button::ListItem([8.0; 4]))
+        .class(theme::Button::ListItem(corners()))
         .selected(selected)
         .on_press(Message::Select(r.id));
     if blocked {

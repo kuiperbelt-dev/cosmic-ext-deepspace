@@ -11,11 +11,17 @@ use scanner::{NodeId, Removal, Target};
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// A move to the Trash that its toast can take back.
+/// A move to the Trash that can be taken back.
 pub(super) struct Undo {
     number: u64,
     scan_id: u64,
     items: Vec<(NodeId, Target)>,
+}
+
+impl Undo {
+    pub(super) fn number(&self) -> u64 {
+        self.number
+    }
 }
 
 /// A dialog's buttons can take the keyboard once they have been drawn.
@@ -183,7 +189,7 @@ impl App {
 mod tests {
     use super::*;
     use crate::app::Flags;
-    use crate::named::screen::Screen;
+    use cosmic_ext_parts::named::screen::Screen;
     use crate::review::Stage;
     use crate::view;
     use cosmic::app::Core;

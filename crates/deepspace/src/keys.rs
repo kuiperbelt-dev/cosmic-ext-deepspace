@@ -15,6 +15,12 @@ pub enum Shortcut {
     Shortcuts,
     /// libcosmic sends this one to the app's escape handler itself.
     Escape,
+    OpenFolder,
+    Undo,
+    /// libcosmic sends this one to the app's search handler itself.
+    Search,
+    Close,
+    Quit,
 }
 
 /// The modifiers a chord is pressed with.
@@ -93,6 +99,41 @@ pub const KEYS: &[Binding] = &[
         label: "Mark for removal, or unmark",
         shown: "Delete",
         chords: &[(Held::Plain, Press::Named(Named::Delete))],
+    },
+    Binding {
+        shortcut: Shortcut::OpenFolder,
+        group: GROUPS[2],
+        label: "Open a folder",
+        shown: "Ctrl+O",
+        chords: &[(Held::Ctrl, Press::Char("o"))],
+    },
+    Binding {
+        shortcut: Shortcut::Search,
+        group: GROUPS[2],
+        label: "Search",
+        shown: "Ctrl+F",
+        chords: &[(Held::Ctrl, Press::Char("f"))],
+    },
+    Binding {
+        shortcut: Shortcut::Undo,
+        group: GROUPS[2],
+        label: "Undo the move to the Trash",
+        shown: "Ctrl+Z",
+        chords: &[(Held::Ctrl, Press::Char("z"))],
+    },
+    Binding {
+        shortcut: Shortcut::Close,
+        group: GROUPS[2],
+        label: "Close window",
+        shown: "Ctrl+W",
+        chords: &[(Held::Ctrl, Press::Char("w"))],
+    },
+    Binding {
+        shortcut: Shortcut::Quit,
+        group: GROUPS[2],
+        label: "Quit",
+        shown: "Ctrl+Q",
+        chords: &[(Held::Ctrl, Press::Char("q"))],
     },
     Binding {
         shortcut: Shortcut::Shortcuts,

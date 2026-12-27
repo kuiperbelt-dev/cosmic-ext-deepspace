@@ -9,16 +9,17 @@ use crate::lists::{self, FileRow, Filter, FilterEdit, Grew, Lists, PageFilters};
 use crate::prefs::{self, ChartKind};
 use crate::review::{Review, Stage};
 use crate::scanbar::ScanBar;
+use crate::shape::{self, Sidebar};
 use crate::{actions, chart, preview, recents, sunburst, view};
-use cosmic::app::context_drawer::ContextDrawer;
 use cosmic::app::{Core, Task};
 use cosmic::iced::keyboard;
 use cosmic::iced::widget::canvas::Cache;
 use cosmic::iced::{event, time, window, Subscription};
 use cosmic::widget::about::About;
-use cosmic::widget::nav_bar;
 use cosmic::widget::toaster::{self, ToastId, Toasts};
 use cosmic::{Application, Element};
+use cosmic_ext_parts::drawer;
+use cosmic_ext_parts::menus::Menus;
 use scanner::{CleanupDirs, Disk, NodeId, NodeKind, Walk, WalkOptions, WalkProgress, ROOT};
 use scanner::{Removal, Target};
 use std::collections::HashMap;
@@ -79,8 +80,19 @@ pub enum Message {
     /// What became of each item put back into the tree of scan `.0`.
     Restored(u64, Vec<(NodeId, PathBuf, Result<(), String>)>),
     Note(Option<String>),
-    /// Open or close the header menu.
-    Menu,
+    /// A menu entry was chosen.
+    Menu(view::MenuAction),
+    Surface(cosmic::surface::Action<Message>),
+    CloseDrawer,
+    ToggleSidebar,
+    /// The magnifier or Ctrl+F.
+    OpenSearch,
+    FocusSearch,
+    /// The cross of the search box.
+    CloseSearch,
+    /// Escape that the search box took.
+    SearchEscape,
+    UndoLast,
     /// Show a drawer, or close it when it is the one on screen.
     Drawer(Drawer),
     OpenLink(String),
@@ -181,13 +193,17 @@ pub struct Flags {
 pub struct App {
     core: Core,
     pub(crate) about: About,
-    pub menu_open: bool,
-    /// Holds no entries: its presence gives the header the toggle that opens
-    /// the page list, which the view draws itself.
-    nav: nav_bar::Model,
-    /// Whether the window has room for the page list beside a page.
+    pub(crate) menus: Menus<Message>,
+    pub(crate) window_w: f32,
+    /// The page list is asked for.
+    pub sidebar_open: bool,
+    /// Whether the window is wide enough to start with the page list.
     wide: Option<bool>,
-    pub drawer: Drawer,
+    /// The drawer that is open.
+    pub drawer: Option<Drawer>,
+    /// The search box of a narrow window was asked for.
+    search_open: bool,
+    pub(crate) search_id: cosmic::widget::Id,
     pub home: PathBuf,
     pub recents: Vec<PathBuf>,
     pub walk: Option<Arc<Walk>>,
@@ -271,14 +287,25 @@ struct Timing {
 }
 
 impl App {
-    /// Whether the window is so narrow that the page list covers the page.
-    pub(crate) fn condensed(&self) -> bool {
-        self.core.is_condensed()
+    /// Where the page list and the drawer are.
+    pub(crate) fn shape(&self) -> shape::Shape {
+        let open = self.sidebar_open && self.walk.is_some();
+        shape::shape(self.window_w, open, self.drawer.is_some())
     }
 
-    /// Whether the page list is on screen.
-    pub(crate) fn nav_open(&self) -> bool {
-        self.core.nav_bar_active()
+    pub(crate) fn core_ref(&self) -> &Core {
+        &self.core
+    }
+
+    /// The search box, where there is something to search.
+    pub(crate) fn search_form(&self) -> Option<cosmic_ext_parts::search::Form> {
+        let asked = self.search_open || !self.query.is_empty();
+        (self.walk.is_some() && !self.scanning())
+            .then(|| cosmic_ext_parts::search::form(self.window_w, asked))
+    }
+
+    pub(crate) fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
     }
 
     pub fn scanning(&self) -> bool {
@@ -964,8 +991,8 @@ impl App {
                 self.page = page;
                 self.filter = None;
                 self.hovered = None;
-                if self.core.is_condensed() {
-                    self.core.nav_bar_set_toggled(false);
+                if self.window_w < shape::FOLD {
+                    self.sidebar_open = false;
                 }
             }
             Message::Grew(scan_id, grew) => {
@@ -1266,6 +1293,8 @@ impl App {
             }
             Message::CopyText(text) => return cosmic::iced::clipboard::write(text),
             // Nothing behind the dialog answers a key.
+            // Closing the window is allowed whatever is up.
+            Message::Key(k @ (Shortcut::Close | Shortcut::Quit)) => return self.shortcut(k),
             Message::Key(k) if self.review.is_none() => return self.shortcut(k),
             Message::Key(_) => {}
             Message::Enter => return self.enter(),
@@ -1279,8 +1308,39 @@ impl App {
             }
             Message::Restored(scan_id, results) => return self.restored(scan_id, results),
             Message::Note(note) => self.note = note,
-            Message::Menu => self.menu_open = !self.menu_open,
+            Message::Menu(action) => return self.on_menu(action),
+            Message::Surface(action) => self.menus.send(action),
             Message::Drawer(drawer) => self.toggle_drawer(drawer),
+            Message::CloseDrawer => self.drawer = None,
+            Message::ToggleSidebar => self.sidebar_open = !self.sidebar_open,
+            Message::OpenSearch => {
+                if self.search_form().is_some() {
+                    self.search_open = true;
+                    // The box of a narrow window can take the keyboard once it is drawn.
+                    return Task::future(async {
+                        tokio::time::sleep(Duration::from_millis(30)).await;
+                        cosmic::Action::App(Message::FocusSearch)
+                    });
+                }
+            }
+            Message::FocusSearch => {
+                return cosmic::widget::text_input::focus(self.search_id.clone());
+            }
+            Message::CloseSearch => {
+                self.search_open = false;
+                return self.handle(Message::Search(String::new()));
+            }
+            Message::SearchEscape => {
+                let narrow = self.search_open;
+                if !self.menus.escape(true) && (narrow || !self.query.is_empty()) {
+                    return self.handle(Message::CloseSearch);
+                }
+            }
+            Message::UndoLast => {
+                if let Some(number) = self.undo.last().map(|u| u.number()) {
+                    return self.undo(number);
+                }
+            }
             Message::OpenLink(url) => {
                 self.note = actions::open_with_default(Path::new(&url))
                     .err()
@@ -1291,10 +1351,35 @@ impl App {
     }
 
     fn toggle_drawer(&mut self, drawer: Drawer) {
-        self.menu_open = false;
-        let show = !(self.core.window.show_context && self.drawer == drawer);
-        self.drawer = drawer;
-        self.core.window.show_context = show;
+        self.drawer = (self.drawer != Some(drawer)).then_some(drawer);
+    }
+
+    fn on_menu(&mut self, action: view::MenuAction) -> Task<Message> {
+        use view::MenuAction as A;
+        let selected = self.browse.selected.as_ref();
+        let path = selected.map(|d| d.path.clone());
+        let message = match action {
+            A::OpenFolder => Message::Browse,
+            A::StartPage => Message::ShowStart,
+            A::Rescan => Message::Rescan,
+            A::StopScan => Message::StopScan,
+            A::Quit => Message::Close,
+            A::Undo => Message::UndoLast,
+            A::Search => Message::OpenSearch,
+            A::Preview => Message::Preview,
+            A::OpenFile => return path.map_or(Task::none(), |p| self.handle(Message::OpenFile(p))),
+            A::Reveal => return path.map_or(Task::none(), |p| self.handle(Message::Reveal(p))),
+            A::CopyPath => return path.map_or(Task::none(), |p| self.handle(Message::CopyPath(p))),
+            A::Mark => return self.shortcut(Shortcut::Mark),
+            A::Rings => Message::SetChart(ChartKind::Sunburst),
+            A::Treemap => Message::SetChart(ChartKind::Treemap),
+            A::OnDisk => Message::Mode(Mode::OnDisk),
+            A::Content => Message::Mode(Mode::Content),
+            A::Sidebar => Message::ToggleSidebar,
+            A::Shortcuts => Message::Drawer(Drawer::Shortcuts),
+            A::About => Message::Drawer(Drawer::About),
+        };
+        self.handle(message)
     }
 
     fn shortcut(&mut self, k: Shortcut) -> Task<Message> {
@@ -1317,6 +1402,10 @@ impl App {
             Shortcut::Preview => return self.handle(Message::Preview),
             Shortcut::Shortcuts => self.toggle_drawer(Drawer::Shortcuts),
             Shortcut::Escape => return self.on_escape(),
+            Shortcut::OpenFolder => return self.handle(Message::Browse),
+            Shortcut::Undo => return self.handle(Message::UndoLast),
+            Shortcut::Search => return self.handle(Message::OpenSearch),
+            Shortcut::Close | Shortcut::Quit => return self.handle(Message::Close),
             Shortcut::Mark => {
                 if let Some(id) = selected.filter(|&id| id != ROOT) {
                     if self.marks.has(id) {
@@ -1388,9 +1477,14 @@ fn shortcut_for(event: event::Event, status: event::Status, _: window::Id) -> Op
         return None;
     };
     if status == event::Status::Captured {
-        return None;
+        let escape = key == keyboard::Key::Named(keyboard::key::Named::Escape);
+        return escape.then_some(Message::SearchEscape);
     }
     let shortcut = keys::shortcut(&key, modifiers)?;
+    // libcosmic calls `on_search` for this key.
+    if shortcut == Shortcut::Search {
+        return None;
+    }
     let enter = key == keyboard::Key::Named(keyboard::key::Named::Enter);
     Some(match shortcut {
         Shortcut::Open if enter => Message::Enter,
@@ -1412,15 +1506,21 @@ impl Application for App {
         &mut self.core
     }
 
-    fn init(core: Core, flags: Flags) -> (Self, Task<Message>) {
+    fn init(mut core: Core, flags: Flags) -> (Self, Task<Message>) {
         let saved = prefs::load();
+        // The page list is the app's own. libcosmic keeps a margin for its navigation bar, even an empty one.
+        core.nav_bar_set_toggled(false);
+        let (menus, menu_actions) = Menus::new("deepspace-menu");
         let mut app = App {
             core,
             about: view::about_info(),
-            menu_open: false,
-            nav: nav_bar::Model::default(),
+            menus,
+            window_w: 1180.0,
+            sidebar_open: true,
             wide: None,
-            drawer: Drawer::default(),
+            drawer: None,
+            search_open: false,
+            search_id: cosmic::widget::Id::unique(),
             home: home(),
             recents: recents::load(),
             scan_root: None,
@@ -1477,27 +1577,18 @@ impl Application for App {
             Some(path) => app.scan(&path),
             None => app.load_disks(),
         };
-        (app, task)
+        (app, Task::batch([menu_actions, task]))
     }
 
-    fn nav_model(&self) -> Option<&nav_bar::Model> {
-        self.walk.as_ref().map(|_| &self.nav)
-    }
-
-    fn nav_bar(&self) -> Option<Element<'_, cosmic::Action<Message>>> {
-        let show = self.walk.is_some() && self.core.nav_bar_active();
-        show.then(|| view::sidebar(self).map(cosmic::Action::App))
-    }
-
-    /// The page list starts open in a wide window and closed in a narrow one.
     fn on_window_resize(&mut self, id: window::Id, width: f32, _height: f32) {
         if self.core.main_window_id() != Some(id) {
             return;
         }
-        let wide = width >= view::WITH_SIDEBAR;
+        self.window_w = width;
+        let wide = width >= shape::WITH_SIDEBAR;
         if self.wide != Some(wide) {
             self.wide = Some(wide);
-            self.core.nav_bar_set_toggled(wide);
+            self.sidebar_open = wide;
         }
     }
 
@@ -1517,32 +1608,34 @@ impl Application for App {
         self.review.as_ref().map(|r| view::review(self, r))
     }
 
-    fn context_drawer(&self) -> Option<ContextDrawer<'_, Message>> {
-        let show = self.core.window.show_context;
-        show.then(|| view::drawer(self))
-    }
-
     fn on_escape(&mut self) -> Task<Message> {
         if self.review.is_some() {
             return self.stepping(Self::escape_review);
         }
-        if self.menu_open {
-            self.menu_open = false;
+        // libcosmic passes on only an Escape that no widget took.
+        if self.menus.escape(false) {
             return Task::none();
         }
-        if self.core.window.show_context {
-            self.core.window.show_context = false;
+        if self.drawer.is_some() {
+            self.drawer = None;
             return Task::none();
         }
-        if self.core.is_condensed() && self.core.nav_bar_active() {
-            self.core.nav_bar_set_toggled(false);
+        if self.shape().sidebar == Sidebar::Over {
+            self.sidebar_open = false;
             return Task::none();
         }
-        if !self.query.is_empty() {
-            return self.handle(Message::Search(String::new()));
+        if self.search_open || !self.query.is_empty() {
+            return self.handle(Message::CloseSearch);
         }
         self.browse.selected = None;
         Task::none()
+    }
+
+    fn on_search(&mut self) -> Task<Message> {
+        match self.review {
+            Some(_) => Task::none(),
+            None => self.handle(Message::OpenSearch),
+        }
     }
 
     fn subscription(&self) -> Subscription<Message> {
@@ -1563,6 +1656,7 @@ impl Application for App {
     }
 
     fn on_close_requested(&self, id: window::Id) -> Option<Message> {
+        self.menus.closed(id);
         (self.core.main_window_id() == Some(id)).then_some(Message::Closed)
     }
 
@@ -1595,7 +1689,10 @@ impl Application for App {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        toaster::toaster(&self.toasts, view::page(self))
+        let shape = self.shape();
+        let content = toaster::toaster(&self.toasts, view::window(self));
+        let open = self.drawer.map(|d| view::drawer(self, d));
+        drawer::with(content, open, shape.drawer)
     }
 }
 

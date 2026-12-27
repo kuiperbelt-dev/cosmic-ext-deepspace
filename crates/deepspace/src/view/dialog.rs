@@ -1,5 +1,5 @@
 use super::*;
-use crate::named::alone;
+use cosmic_ext_parts::named::alone;
 use crate::review::Item;
 use std::sync::LazyLock;
 

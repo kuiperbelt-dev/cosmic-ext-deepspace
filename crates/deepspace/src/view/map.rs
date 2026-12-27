@@ -35,8 +35,12 @@ pub(crate) fn browse(app: &App) -> Element<'_, Message> {
             }
             page => finder(app, page, size),
         };
-        // An open page list already keeps its own distance.
-        let left = if app.nav_open() { 0 } else { sp.space_xs };
+        // A page list beside the page already keeps its own distance.
+        let left = if app.shape().sidebar == Sidebar::Beside {
+            0
+        } else {
+            sp.space_xs
+        };
         container(main)
             .padding([0, sp.space_xs, sp.space_xs, left])
             .into()
@@ -46,59 +50,37 @@ pub(crate) fn browse(app: &App) -> Element<'_, Message> {
 
 // ---- sidebar
 
-pub(crate) fn sidebar(app: &App) -> Element<'_, Message> {
+pub(crate) fn sidebar(app: &App, over: bool) -> Element<'_, Message> {
     let sp = theme::spacing();
     let sizes = app.lists.as_ref();
-    let nav = |icon_name, label, page, size: Option<u64>| {
-        let mut r = row::with_capacity(3)
-            .spacing(sp.space_xs)
-            .align_y(Alignment::Center)
-            .push(icon::from_name(icon_name).size(16))
-            .push(one_line(text::body(label)).width(Length::Fill));
+    let nav = |icon_name, label: &str, page, size: Option<u64>| -> Element<'_, Message> {
+        let mut r = sidebar::row(label, Message::Page(page))
+            .icon(icon_name)
+            .open(app.page == page);
         if let Some(size) = size {
-            r = r.push(text::caption(format_size(size)));
+            r = r.trail(text::caption(format_size(size)));
         }
-        button::custom(r)
-            .padding([sp.space_xs, sp.space_xs])
-            .width(Length::Fill)
-            .class(theme::Button::ListItem([8.0; 4]))
-            .selected(app.page == page)
-            .on_press(Message::Page(page))
+        r.into()
     };
     let cleanup = sizes
         .map(|l| l.cleanup.iter().map(|g| g.size).sum())
         .filter(|&s: &u64| s > 0);
     let dupe_waste = (app.dupes.is_done() && app.dupes.wasted > 0).then_some(app.dupes.wasted);
-    let mut pages = column::with_capacity(6)
-        .spacing(sp.space_xxxs)
-        .push(nav("folder-symbolic", "Overview", Page::Map, None))
-        .push(nav(
-            "edit-clear-all-symbolic",
-            "Cleanup",
-            Page::Cleanup,
-            cleanup,
-        ))
-        .push(nav(
+    let mut pages = vec![
+        nav("folder-symbolic", "Overview", Page::Map, None),
+        nav("edit-clear-all-symbolic", "Cleanup", Page::Cleanup, cleanup),
+        nav(
             "view-sort-descending-symbolic",
             "Largest files",
             Page::Largest,
             None,
-        ))
-        .push(nav(
-            "document-open-recent-symbolic",
-            "Old files",
-            Page::Old,
-            None,
-        ))
-        .push(nav(
-            "edit-copy-symbolic",
-            "Duplicates",
-            Page::Duplicates,
-            dupe_waste,
-        ))
-        .push(nav("go-up-symbolic", "What grew", Page::Grew, None));
+        ),
+        nav("document-open-recent-symbolic", "Old files", Page::Old, None),
+        nav("edit-copy-symbolic", "Duplicates", Page::Duplicates, dupe_waste),
+        nav("go-up-symbolic", "What grew", Page::Grew, None),
+    ];
     if !app.query.is_empty() {
-        pages = pages.push(nav(
+        pages.push(nav(
             "system-search-symbolic",
             "Search results",
             Page::Search,
@@ -106,33 +88,25 @@ pub(crate) fn sidebar(app: &App) -> Element<'_, Message> {
         ));
     }
     let disk = app.scan_disk.and_then(|i| app.disks.get(i));
-    let mut col = column::with_capacity(2).push(widget::scrollable(pages).height(Length::Fill));
-    if let Some(d) = disk {
+    let foot = disk.map(|d| {
         let used = d.total.saturating_sub(d.free);
         let share = used as f32 / d.total.max(1) as f32;
-        col = col.push(
-            container(
-                column::with_capacity(3)
-                    .spacing(sp.space_xxs)
-                    .push(one_line(text::caption_heading(d.name.as_str())))
-                    .push(share_bar(share, disk_color(share)))
-                    .push(text::caption(format!(
-                        "{} free of {}",
-                        format_size(d.free),
-                        format_size(d.total)
-                    ))),
-            )
-            .padding(sp.space_xs)
-            .class(theme::Container::Card),
-        );
-    }
-    // Over the content of a condensed window the list takes its whole width.
-    let width = if app.condensed() {
-        Length::Fill
-    } else {
-        Length::Fixed(SIDEBAR_W)
-    };
-    container(col).width(width).height(Length::Fill).into()
+        container(
+            column::with_capacity(3)
+                .spacing(sp.space_xxs)
+                .push(one_line(text::caption_heading(d.name.as_str())))
+                .push(share_bar(share, disk_color(share)))
+                .push(text::caption(format!(
+                    "{} free of {}",
+                    format_size(d.free),
+                    format_size(d.total)
+                ))),
+        )
+        .padding(sp.space_xs)
+        .class(theme::Container::Card)
+        .into()
+    });
+    sidebar::panel(pages, foot, Length::Fixed(shape::SIDEBAR_W), over)
 }
 
 pub(crate) fn crumbs(app: &App) -> Element<'_, Message> {
@@ -177,9 +151,7 @@ pub(crate) fn crumbs(app: &App) -> Element<'_, Message> {
 pub(crate) fn chart(app: &App) -> Element<'_, Message> {
     let empty = app.browse.segments.is_empty() && app.zoom_now() == Zoom::NONE;
     if empty && !app.scanning() {
-        return container(text::body("This folder is empty"))
-            .center(Length::Fill)
-            .into();
+        return nothing("folder-symbolic", "This folder is empty");
     }
     match app.chart_kind {
         ChartKind::Sunburst => canvas(Sunburst {
@@ -210,11 +182,7 @@ pub(crate) fn chart_switch(app: &App) -> Element<'_, Message> {
     let one = |kind, icon_name, label| {
         tip(
             button::icon(icon::from_name(icon_name))
-                .class(if app.chart_kind == kind {
-                    theme::Button::Suggested
-                } else {
-                    theme::Button::Icon
-                })
+                .selected(app.chart_kind == kind)
                 .on_press(Message::SetChart(kind)),
             label,
         )
@@ -416,7 +384,7 @@ pub(crate) fn details<'a>(app: &'a App, d: &'a Details) -> Element<'a, Message> 
         col = col.push(
             mouse_area(
                 cosmic::iced::widget::image(handle.clone())
-                    .border_radius(8.0)
+                    .border_radius(corners()[0])
                     .content_fit(cosmic::iced::ContentFit::ScaleDown),
             )
             .interaction(cosmic::iced::mouse::Interaction::Pointer)
@@ -519,7 +487,7 @@ pub(crate) fn mark_button(app: &App, id: scanner::NodeId) -> Element<'_, Message
         )
     } else {
         tip(
-            button::icon(icon::from_name("user-trash-symbolic")).on_press(Message::Mark(id)),
+            button::icon(icon::from_name("edit-delete-symbolic")).on_press(Message::Mark(id)),
             "Mark for removal (Delete)",
         )
     }
@@ -541,7 +509,7 @@ pub(crate) fn list_row<'a>(app: &'a App, r: &'a Row) -> Element<'a, Message> {
         line = line.push(icon::from_name("dialog-warning-symbolic").size(14));
     }
     if marked {
-        line = line.push(icon::from_name("user-trash-symbolic").size(14));
+        line = line.push(icon::from_name("edit-delete-symbolic").size(14));
     }
     line = line.push(size);
     line = line.push(if r.kind == NodeKind::Dir {
@@ -557,7 +525,7 @@ pub(crate) fn list_row<'a>(app: &'a App, r: &'a Row) -> Element<'a, Message> {
     let cell = button::custom(body)
         .padding([sp.space_xxs, sp.space_xs])
         .width(Length::Fill)
-        .class(theme::Button::ListItem([8.0; 4]))
+        .class(theme::Button::ListItem(corners()))
         .selected(selected || hovered)
         .on_press(Message::Press(r.id));
     mouse_area(cell)
