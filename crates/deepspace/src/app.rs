@@ -1467,6 +1467,11 @@ impl App {
             A::Undo => Message::UndoLast,
             A::Search => Message::OpenSearch,
             A::Preview => Message::Preview,
+            A::OpenItem => match selected.map(|d| (d.id, d.kind, d.path.clone())) {
+                Some((id, NodeKind::Dir, _)) => Message::Press(id),
+                Some((.., path)) => Message::OpenFile(path),
+                None => return Task::none(),
+            },
             A::OpenFile => return path.map_or(Task::none(), |p| self.handle(Message::OpenFile(p))),
             A::Reveal => return path.map_or(Task::none(), |p| self.handle(Message::Reveal(p))),
             A::CopyPath => return path.map_or(Task::none(), |p| self.handle(Message::CopyPath(p))),

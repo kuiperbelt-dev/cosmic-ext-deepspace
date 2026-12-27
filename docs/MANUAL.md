@@ -186,7 +186,7 @@ The last ten scans of each folder are kept. Stopped scans and administrator scan
 
 ## Removing items
 
-Mark items with a tick box, the remove button in the panel, a right-click in the list, or <kbd>Delete</kbd>.
+Mark items with a tick box, the remove button in the panel, **Select for deleting** in the menu a right-click opens, or <kbd>Delete</kbd>.
 Marking a folder marks everything in it, including what is added to it before you remove it. A bar at the bottom
 shows how much is marked. **Clear** unmarks everything. **Review…** opens the list once the scan is done. Marks
 are forgotten when you scan again or leave the scan.

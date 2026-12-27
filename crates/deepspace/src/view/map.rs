@@ -591,13 +591,8 @@ pub(crate) fn list_row<'a>(app: &'a App, r: &'a Row) -> Element<'a, Message> {
         .class(theme::Button::ListItem(corners()))
         .selected(selected || hovered)
         .on_press(Message::Press(r.id));
-    mouse_area(cell)
+    let area = mouse_area(cell)
         .on_enter(Message::Hover(Some(r.id)))
-        .on_exit(Message::Hover(None))
-        .on_right_press(if marked {
-            Message::Unmark(r.id)
-        } else {
-            Message::Mark(r.id)
-        })
-        .into()
+        .on_exit(Message::Hover(None));
+    with_menu(app, r.id, r.other_disk, area)
 }

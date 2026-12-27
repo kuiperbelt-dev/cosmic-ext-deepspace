@@ -40,6 +40,7 @@ use finder::*;
 pub(crate) use map::sidebar;
 use map::*;
 use menu::menu_bar;
+use menu::with_menu;
 pub use menu::MenuAction;
 use start::*;
 

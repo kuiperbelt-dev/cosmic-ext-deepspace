@@ -18,6 +18,7 @@
 - A folder you can't open says so and has a lock in the list; the note about it leads there.
 - Folders where other disks or shares are mounted are listed as "Other disk"; pressing one scans it.
 - Marked items stay marked through "Scan again" and a scan of the folder above.
+- A right-click opens a menu: Open, Show in Files, Copy the path and Select for deleting. It no longer marks at once.
 
 ## 0.1.3 (2026-12-25)
 

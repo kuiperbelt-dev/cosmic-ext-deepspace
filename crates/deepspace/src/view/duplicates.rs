@@ -193,13 +193,14 @@ fn copy_row<'a>(
         .class(theme::Button::ListItem(corners()))
         .selected(selected)
         .on_press(Message::Select(r.id));
+    let row = with_menu(app, r.id, false, mouse_area(cell));
     if blocked {
         tip(
-            cell,
+            row,
             "The last copy stays. Untick another copy first to pick this one.",
         )
     } else {
-        cell.into()
+        row
     }
 }
 

@@ -19,6 +19,8 @@ pub enum MenuAction {
     Undo,
     Search,
     Preview,
+    /// Open the selected folder, or the selected file in its app.
+    OpenItem,
     OpenFile,
     Reveal,
     CopyPath,
@@ -79,6 +81,38 @@ fn check(label: &str, on: bool, action: MenuAction) -> Item<MenuAction, String> 
     Item::CheckBox(label.into(), None, on, action)
 }
 
+/// `row` with the menu of item `id`, which a right press selects first.
+/// Nothing of another disk can be picked for deleting.
+pub(crate) fn with_menu<'a>(
+    app: &'a App,
+    id: scanner::NodeId,
+    other_disk: bool,
+    row: cosmic::iced::widget::MouseArea<'a, Message, cosmic::Theme, cosmic::Renderer>,
+) -> Element<'a, Message> {
+    let marked = app.marks.has(id);
+    let items = vec![
+        entry("Open", true, MenuAction::OpenItem),
+        entry("Show in Files", true, MenuAction::Reveal),
+        entry("Copy the path", true, MenuAction::CopyPath),
+        Item::Divider,
+        entry(mark_label(marked), !other_disk, MenuAction::Mark),
+    ];
+    widget::context_menu(
+        row.on_right_press(Message::Select(id)),
+        Some(menu::items(&SHOWN, items)),
+    )
+    .on_surface_action(Message::Surface)
+    .into()
+}
+
+/// What the entry that picks an item for deleting, or lets it go, says.
+fn mark_label(marked: bool) -> &'static str {
+    match marked {
+        true => "Deselect",
+        false => "Select for deleting",
+    }
+}
+
 pub(crate) fn menu_bar(app: &App) -> Element<'_, Message> {
     use MenuAction as A;
     let walk = app.walk.is_some();
@@ -108,11 +142,7 @@ pub(crate) fn menu_bar(app: &App) -> Element<'_, Message> {
         entry("Open", file_chosen, A::OpenFile),
         entry("Show in Files", chosen.is_some(), A::Reveal),
         entry("Copy the path", chosen.is_some(), A::CopyPath),
-        entry(
-            if marked { "Keep" } else { "Mark for removal" },
-            markable.is_some(),
-            A::Mark,
-        ),
+        entry(mark_label(marked), markable.is_some(), A::Mark),
     ];
     let kind = app.chart_kind;
     let mode = app.browse.mode;

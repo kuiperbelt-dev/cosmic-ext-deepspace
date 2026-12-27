@@ -219,14 +219,13 @@ pub(crate) fn file_list_of<'a>(
                     .width(Length::Fill),
             )
             .push(text::body(info));
-        col = col.push(
-            button::custom(line)
-                .padding([sp.space_xxs, sp.space_xs])
-                .width(Length::Fill)
-                .class(theme::Button::ListItem(corners()))
-                .selected(selected)
-                .on_press(Message::Select(r.id)),
-        );
+        let cell = button::custom(line)
+            .padding([sp.space_xxs, sp.space_xs])
+            .width(Length::Fill)
+            .class(theme::Button::ListItem(corners()))
+            .selected(selected)
+            .on_press(Message::Select(r.id));
+        col = col.push(with_menu(app, r.id, false, mouse_area(cell)));
     }
     widget::scrollable(col).height(Length::Fill).into()
 }
