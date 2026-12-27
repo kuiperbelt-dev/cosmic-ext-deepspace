@@ -16,7 +16,7 @@ use cosmic::iced::keyboard;
 use cosmic::iced::widget::canvas::Cache;
 use cosmic::iced::{event, time, window, Subscription};
 use cosmic::widget::about::About;
-use cosmic::widget::toaster::{self, ToastId, Toasts};
+use cosmic::widget::toaster::{ToastId, Toasts};
 use cosmic::{Application, Element};
 use cosmic_ext_parts::drawer;
 use cosmic_ext_parts::menus::Menus;
