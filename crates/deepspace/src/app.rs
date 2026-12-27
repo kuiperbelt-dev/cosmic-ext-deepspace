@@ -80,6 +80,8 @@ pub enum Message {
     /// Put the keyboard on the dialog's button.
     FocusDialog,
     CloseToast(ToastId),
+    /// The time of the message of this number is up.
+    ToastExpired(u64, ToastId),
     /// Put back what removal `.0` moved to the Trash; `.1` is its toast.
     Undo(u64, ToastId),
     /// What became of each item put back into the tree of scan `.0`.
@@ -285,6 +287,10 @@ pub struct App {
     /// Items put back, to be returned to the tree the same way.
     pending_restores: Vec<NodeId>,
     pub toasts: Toasts<Message>,
+    /// The lines of the message that is up, so the bars under it can make room.
+    pub toast_lines: Option<u16>,
+    /// Counts messages, so the timer of an earlier one does not end a later one.
+    said: u64,
     undo: Vec<Undo>,
     undo_count: u64,
     /// The lists need building once the pending removals are applied.
@@ -1503,9 +1509,14 @@ impl App {
             Message::FocusDialog => {
                 return cosmic::widget::button::focus(view::DIALOG_MAIN.clone());
             }
-            Message::CloseToast(id) => self.toasts.remove(id),
+            Message::CloseToast(id) => self.close_toast(id),
+            Message::ToastExpired(said, id) => {
+                if said == self.said {
+                    self.close_toast(id);
+                }
+            }
             Message::Undo(number, toast) => {
-                self.toasts.remove(toast);
+                self.close_toast(toast);
                 return self.undo(number);
             }
             Message::Restored(scan_id, results) => return self.restored(scan_id, results),
@@ -1779,6 +1790,8 @@ impl Application for App {
             marks_to_keep: Vec::new(),
             carried: HashMap::new(),
             toasts: Toasts::new(Message::CloseToast),
+            toast_lines: None,
+            said: 0,
             undo: Vec::new(),
             undo_count: 0,
             lists_stale: false,

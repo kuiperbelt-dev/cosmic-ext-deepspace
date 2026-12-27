@@ -18,6 +18,7 @@
 - Empty Trash asks about what is in the Trash now, and deletes only that.
 - "Trash emptied" is only said when it is; otherwise the dialog says what was left and why.
 - On the Trash list the keys no longer select the whole Trash.
+- The message after deleting no longer covers the selection bar.
 - Clear during a new scan also clears the selection waiting for it.
 - "Freed" counts only space that became free: nothing for a file that has another name (hard link).
 - What is moved to the Trash stays in the total and shows under Cleanup at once. The message says to empty the Trash to free the space.
