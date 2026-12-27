@@ -219,6 +219,8 @@ pub struct App {
     /// Each marked item as it was when marked; removal refuses anything that
     /// has changed since.
     targets: HashMap<NodeId, Target>,
+    /// When the scan in view was started, in seconds.
+    pub scanned_at: u64,
     pub review: Option<Review>,
     /// How far the removal under way is, and how many files and folders it
     /// has to remove.
@@ -428,6 +430,7 @@ impl App {
 
     /// Makes `walk` the one on screen, starting every page afresh.
     fn show_walk(&mut self, walk: Arc<Walk>) -> Task<Message> {
+        self.scanned_at = now_secs();
         {
             recents::push_recent(&mut self.recents, walk.tree().root_path());
             if let Err(e) = recents::save(&self.recents) {
@@ -1698,6 +1701,7 @@ impl Application for App {
             disks: Vec::new(),
             scan_disk: None,
             targets: HashMap::new(),
+            scanned_at: 0,
             review: None,
             watch: Arc::default(),
             to_remove: 0,

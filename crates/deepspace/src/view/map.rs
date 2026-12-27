@@ -417,6 +417,14 @@ pub(crate) fn scan_bar(bar: &ScanBar) -> Element<'_, Message> {
     col.into()
 }
 
+/// "Scanned at 14:05", with the day when that was not today.
+fn scanned(at: u64) -> String {
+    let now = jiff::Timestamp::now().as_second().max(0) as u64;
+    let today = date(at) == date(now);
+    let when = local(at, if today { "%H:%M" } else { "%Y-%m-%d %H:%M" });
+    when.map_or_else(String::new, |w| format!("Scanned at {w}"))
+}
+
 pub(crate) fn status(app: &App) -> Element<'_, Message> {
     let sp = theme::spacing();
     let mut r = row::with_capacity(3)
@@ -424,10 +432,9 @@ pub(crate) fn status(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::Center);
     let mut bar = None;
     if let Some(p) = app.progress.filter(|_| !app.stopped()) {
-        let secs = p.elapsed.as_secs_f32();
         r = r.push(
             text::caption(if p.done {
-                format!("{} in {secs:.1} s", items(p.entries))
+                scanned(app.scanned_at)
             } else {
                 format!("Scanning… {}", items(p.entries))
             })
@@ -439,22 +446,10 @@ pub(crate) fn status(app: &App) -> Element<'_, Message> {
     } else {
         r = r.push(widget::space::horizontal().width(Length::Fill));
     }
-    let (label, other, hint) = match app.browse.mode {
-        Mode::OnDisk => (
-            "Size on disk",
-            Mode::Content,
-            "Show the size of the contents instead",
-        ),
-        Mode::Content => (
-            "Content size",
-            Mode::OnDisk,
-            "Show the space used on disk instead",
-        ),
-    };
-    let r = r.push(tip(
-        button::text(label).on_press(Message::Mode(other)),
-        hint,
-    ));
+    // Size on disk is the usual one; only the other is worth saying.
+    let r = r.push_maybe(
+        (app.browse.mode == Mode::Content).then(|| text::caption("Content sizes")),
+    );
     match bar {
         Some(bar) => column::with_capacity(2)
             .spacing(sp.space_xxs)
