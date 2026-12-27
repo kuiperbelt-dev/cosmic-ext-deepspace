@@ -5,7 +5,7 @@ use crate::chart::{self, Segment, Zoom};
 use crate::color::{self, Rgb};
 use scanner::{NodeId, NodeKind, SizeMode, Tree, ROOT};
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Longest list shown for one folder; the rest is one summary row.
 pub const MAX_ROWS: usize = 200;
@@ -36,6 +36,21 @@ pub struct Details {
     pub mtime: u64,
     pub unreadable: bool,
     pub other_disk: bool,
+}
+
+/// Said of [`app_data`].
+pub const APP_DATA: &str = "Holds settings and data of your apps";
+
+/// Whether `path` is where apps keep what they cannot make again. Caches and
+/// the Trash in there are not that.
+pub fn app_data(path: &Path, home: &Path) -> bool {
+    let Ok(below) = path.strip_prefix(home) else {
+        return false;
+    };
+    let mut parts = below.components().map(|c| c.as_os_str());
+    let first = parts.next();
+    [".config", ".local", ".var"].iter().any(|d| first == Some(d.as_ref()))
+        && !parts.any(|p| p == "cache" || p == "Trash")
 }
 
 /// Everything about the folder in view.
@@ -365,6 +380,25 @@ mod tests {
             .map(|r| (r.name.as_str(), r.size, r.share))
             .collect();
         assert_eq!(rows, [("b", 60, 0.6), ("a", 40, 0.4)]);
+    }
+
+    #[test]
+    fn app_settings_are_told_from_caches_and_the_trash() {
+        let held = |p: &str| app_data(Path::new(p), Path::new("/home/alex"));
+        for p in [".config", ".local", ".var", ".local/share/app/data.bin", ".var/app/x/data"] {
+            assert!(held(&format!("/home/alex/{p}")), "{p}");
+        }
+        for p in [
+            "Documents",
+            ".cache",
+            ".configs",
+            ".var/app/x/cache",
+            ".local/share/Trash/files/a",
+            "Work/.config",
+        ] {
+            assert!(!held(&format!("/home/alex/{p}")), "{p}");
+        }
+        assert!(!held("/home/sam/.config"));
     }
 
     #[test]

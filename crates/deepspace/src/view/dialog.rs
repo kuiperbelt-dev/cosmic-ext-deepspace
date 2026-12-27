@@ -101,6 +101,9 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                     None if it.in_trash => {
                         format!("Already in a Trash · {}", label(&it.target.path))
                     }
+                    None if crate::browse::app_data(&it.target.path, &app.home) => {
+                        crate::browse::APP_DATA.to_string()
+                    }
                     None => label(&it.target.path),
                 };
                 let mut cb = widget::checkbox(it.keep);

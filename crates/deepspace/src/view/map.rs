@@ -462,6 +462,9 @@ pub(crate) fn details<'a>(app: &'a App, d: &'a Details) -> Element<'a, Message> 
             "Some of this folder can't be read, so it may be larger",
         ));
     }
+    if crate::browse::app_data(&d.path, &app.home) {
+        col = col.push(text::caption(crate::browse::APP_DATA));
+    }
     let actions = actions(app, d);
     container(col.push(actions))
         .padding([sp.space_xxs, sp.space_xxs])
@@ -479,9 +482,13 @@ pub(crate) fn compact_details<'a>(app: &'a App, d: &'a Details) -> Element<'a, M
             true => "Other disk".into(),
             false => format_size(d.size),
         }));
-    column::with_capacity(2)
+    column::with_capacity(3)
         .spacing(sp.space_xxxs)
         .push(head)
+        .push_maybe(
+            crate::browse::app_data(&d.path, &app.home)
+                .then(|| text::caption(crate::browse::APP_DATA)),
+        )
         .push(actions(app, d))
         .into()
 }
