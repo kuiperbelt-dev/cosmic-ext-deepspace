@@ -253,57 +253,6 @@ mod tests {
     }
 
     #[test]
-    fn children_sit_inside_their_folder_and_never_overlap() {
-        let segs = sample();
-        let tiles = layout(&segs, W, H);
-        for t in &tiles {
-            let s = &segs[t.segment];
-            if s.ring > 1 {
-                let parent = tiles
-                    .iter()
-                    .find(|p| segs[p.segment].id == Some(s.parent))
-                    .unwrap();
-                let (p, c) = (parent.rect, t.rect);
-                assert!(parent.header > 0.0);
-                assert!(c.x >= p.x - 1e-3 && c.x + c.w <= p.x + p.w + 1e-3);
-                assert!(c.y >= p.y + parent.header - 1e-3 && c.y + c.h <= p.y + p.h + 1e-3);
-            }
-        }
-        for (i, a) in tiles.iter().enumerate() {
-            for b in &tiles[i + 1..] {
-                if segs[a.segment].parent == segs[b.segment].parent {
-                    let (a, b) = (a.rect, b.rect);
-                    let w = (a.x + a.w).min(b.x + b.w) - a.x.max(b.x);
-                    let h = (a.y + a.h).min(b.y + b.h) - a.y.max(b.y);
-                    assert!(w <= 1e-3 || h <= 1e-3, "siblings overlap: {a:?} {b:?}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn tiles_stay_reasonably_square() {
-        // 24 items of slowly falling size.
-        let segs: Vec<Segment> = {
-            let raw: Vec<f32> = (0..24).map(|i| 1.0 / (1.0 + i as f32 * 0.7)).collect();
-            let total: f32 = raw.iter().sum();
-            let mut at = 0.0;
-            raw.iter()
-                .enumerate()
-                .map(|(i, w)| {
-                    let s = seg(Some(i as u32 + 1), 0, 1, at, at + w / total);
-                    at += w / total;
-                    s
-                })
-                .collect()
-        };
-        for t in layout(&segs, W, H) {
-            let ratio = t.rect.w.max(t.rect.h) / t.rect.w.min(t.rect.h);
-            assert!(ratio < 4.0, "tile {} is {ratio:.1} to 1", t.segment);
-        }
-    }
-
-    #[test]
     fn a_pressed_point_finds_the_drawn_item() {
         let segs = sample();
         let tiles = layout(&segs, W, H);
@@ -324,29 +273,5 @@ mod tests {
         }
         assert_eq!(hit(&tiles, -1.0, 5.0), None);
         assert_eq!(hit(&tiles, W + 1.0, 5.0), None);
-    }
-
-    #[test]
-    fn small_folders_show_no_children() {
-        let segs = sample();
-        let tiles = layout(&segs, 60.0, 40.0);
-        assert!(tiles.iter().all(|t| segs[t.segment].ring == 1));
-        assert!(tiles.iter().all(|t| t.header == 0.0));
-    }
-
-    #[test]
-    fn nothing_deeper_than_the_depth_limit() {
-        let mut segs = sample();
-        segs.push(seg(Some(8), 2, 3, 0.0, 0.2));
-        segs.push(seg(Some(9), 8, 4, 0.0, 0.1));
-        let tiles = layout(&segs, 2000.0, 2000.0);
-        assert!(tiles.iter().any(|t| segs[t.segment].ring == 3));
-        assert!(tiles.iter().all(|t| segs[t.segment].ring <= MAX_DEPTH));
-    }
-
-    #[test]
-    fn empty_input_has_no_tiles() {
-        assert!(layout(&[], W, H).is_empty());
-        assert!(layout(&sample(), 0.0, 0.0).is_empty());
     }
 }

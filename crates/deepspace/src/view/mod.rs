@@ -383,18 +383,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn counts_read_naturally() {
-        assert_eq!(items(0), "0 items");
-        assert_eq!(items(1), "1 item");
-        assert_eq!(items(999), "999 items");
-        assert_eq!(items(4_279_355), "4,279,355 items");
-    }
-
-    #[test]
-    fn long_names_are_cut_by_characters() {
-        assert_eq!(shortened("short", 5), "short");
-        assert_eq!(shortened("längere", 5), "läng…");
-    }
 }

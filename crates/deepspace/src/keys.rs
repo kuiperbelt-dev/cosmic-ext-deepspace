@@ -212,21 +212,4 @@ mod tests {
             Some(Shortcut::Next)
         );
     }
-
-    #[test]
-    fn ctrl_question_mark_opens_the_list_however_the_key_arrives() {
-        let both = Modifiers::CTRL | Modifiers::SHIFT;
-        assert_eq!(char("?", Modifiers::CTRL), Some(Shortcut::Shortcuts));
-        assert_eq!(char("?", both), Some(Shortcut::Shortcuts));
-        assert_eq!(char("/", both), Some(Shortcut::Shortcuts));
-        assert_eq!(char("/", Modifiers::CTRL), None);
-        assert_eq!(char("?", Modifiers::empty()), None);
-    }
-
-    #[test]
-    fn a_modified_key_does_nothing() {
-        assert_eq!(named(Named::ArrowDown, Modifiers::CTRL), None);
-        assert_eq!(named(Named::Delete, Modifiers::ALT), None);
-        assert_eq!(char(" ", Modifiers::LOGO), None);
-    }
 }

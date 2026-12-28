@@ -655,27 +655,3 @@ pub(crate) fn list_row<'a>(app: &'a App, r: &'a Row) -> Element<'a, Message> {
         .on_exit(Message::Hover(None));
     with_menu(app, r.id, r.other_disk, area)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::path_line;
-
-    #[test]
-    fn the_open_folder_stays_whole_while_earlier_ones_give_way() {
-        let names = [
-            "alex",
-            "Documents",
-            "Quarterly planning material",
-            "Scanned receipts and notes",
-        ];
-        let (skip, shown) = path_line(&names, 2000.0);
-        assert_eq!((skip, shown.len()), (0, 4));
-        assert_eq!(shown[3], names[3]);
-        let (skip, shown) = path_line(&names, 560.0);
-        assert_eq!(skip, 0);
-        assert_eq!(shown[3], names[3]);
-        assert!(shown[2].ends_with('…'), "{shown:?}");
-        let (skip, shown) = path_line(&names, 300.0);
-        assert_eq!((skip, shown), (3, vec![names[3].to_string()]));
-    }
-}

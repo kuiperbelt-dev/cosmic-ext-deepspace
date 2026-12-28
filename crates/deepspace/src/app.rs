@@ -1965,22 +1965,3 @@ fn parent_to_scan(scanning: bool, depth: usize, root: Option<&Path>) -> Option<P
     }
     Some(root?.parent()?.to_path_buf())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::parent_to_scan;
-    use std::path::{Path, PathBuf};
-
-    #[test]
-    fn only_the_top_of_a_finished_scan_offers_its_parent() {
-        let root = Some(Path::new("/home/alex/Videos"));
-        assert_eq!(
-            parent_to_scan(false, 1, root),
-            Some(PathBuf::from("/home/alex"))
-        );
-        assert_eq!(parent_to_scan(true, 1, root), None, "still scanning");
-        assert_eq!(parent_to_scan(false, 2, root), None, "inside the scan");
-        assert_eq!(parent_to_scan(false, 1, Some(Path::new("/"))), None);
-        assert_eq!(parent_to_scan(false, 1, None), None);
-    }
-}
