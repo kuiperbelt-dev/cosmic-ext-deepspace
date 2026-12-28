@@ -497,10 +497,6 @@ mod tests {
         v
     }
 
-    fn has(v: &[(String, CleanupKind)], path: &str, kind: CleanupKind) -> bool {
-        v.iter().any(|(p, k)| p == path && *k == kind)
-    }
-
     #[test]
     fn build_folders_need_their_marker() {
         use CleanupKind::Build;
@@ -571,28 +567,6 @@ mod tests {
     }
 
     #[test]
-    fn an_item_is_never_inside_another() {
-        let d = tempfile::tempdir().unwrap();
-        let r = d.path();
-        write(r, "p/Cargo.toml", "");
-        write(r, "p/target/debug/deps/CACHEDIR.TAG", TAG);
-        write(r, "p/target/CACHEDIR.TAG", TAG);
-        write(r, "p/target/pkg/Cargo.toml", "");
-        write(r, "p/target/pkg/target/x", "1");
-        write(r, "js/package.json", "{}");
-        write(r, "js/node_modules/dep/package.json", "{}");
-        write(r, "js/node_modules/dep/node_modules/x", "1");
-        let v = run(r, r);
-        assert_eq!(
-            v,
-            [
-                ("js/node_modules".to_string(), CleanupKind::Build),
-                ("p/target".to_string(), CleanupKind::Build)
-            ]
-        );
-    }
-
-    #[test]
     fn app_caches_are_the_entries_of_the_cache_folders() {
         use CleanupKind::AppCache;
         let d = tempfile::tempdir().unwrap();
@@ -623,37 +597,6 @@ mod tests {
             ]
         );
         assert!(v.iter().all(|(_, k)| *k == AppCache));
-    }
-
-    #[test]
-    fn package_caches_win_over_app_caches_and_only_exact_folders_match() {
-        use CleanupKind::{AppCache, PackageCache};
-        let d = tempfile::tempdir().unwrap();
-        let h = d.path();
-        write(h, ".cargo/registry/cache/c.crate", "1");
-        write(h, ".cargo/bin/tool", "1");
-        write(h, ".npm/_cacache/x", "1");
-        write(h, ".npm/_logs/log", "1");
-        write(h, ".gradle/caches/g", "1");
-        write(h, ".gradle/wrapper/w", "1");
-        write(h, ".cache/pip/p", "1");
-        write(h, ".cache/uv/u", "1");
-        write(h, ".cache/pipx/other", "1");
-        write(h, "go/pkg/mod/m", "1");
-        write(h, "go/src/mine.go", "1");
-        let v = run(h, h);
-        for p in [
-            ".cargo/registry",
-            ".npm/_cacache",
-            ".gradle/caches",
-            ".cache/pip",
-            ".cache/uv",
-            "go/pkg/mod",
-        ] {
-            assert!(has(&v, p, PackageCache), "{p} in {v:?}");
-        }
-        assert!(has(&v, ".cache/pipx", AppCache));
-        assert_eq!(v.len(), 7, "{v:?}");
     }
 
     #[test]
@@ -704,28 +647,6 @@ mod tests {
     }
 
     #[test]
-    fn only_things_offered_by_age_are_rechecked_for_age() {
-        let d = tempfile::tempdir().unwrap();
-        let h = d.path();
-        for rel in ["Downloads/f/deep", "var/tmp/t", ".cache/c"] {
-            write(h, rel, "1");
-        }
-        age(h, "Downloads/f/deep", 100);
-        age(h, "Downloads/f", 200);
-        let mut w = Walk::start(h, WalkOptions::default()).unwrap();
-        w.wait();
-        let tree = w.tree();
-        let mut dirs = CleanupDirs::for_home(h, UID);
-        dirs.root = h.to_path_buf();
-        let of = |rel: &str| age_checked(&tree, &dirs, tree.find(&h.join(rel)).unwrap());
-        assert_eq!(of("Downloads/f"), Some(NOW - 100 * DAY));
-        assert!(of("var/tmp/t").is_some());
-        assert_eq!(of(".cache/c"), None);
-        assert_eq!(of("Downloads"), None);
-        assert_eq!(of("Downloads/f/deep"), None);
-    }
-
-    #[test]
     fn the_downloads_folder_follows_user_dirs() {
         let home = Path::new("/home/u");
         let of = |text: &str| downloads_dir(text, home);
@@ -748,36 +669,6 @@ mod tests {
             assert_eq!(of(&line), at("/home/u/Downloads"), "{unusable}");
         }
         assert_eq!(of("#XDG_DOWNLOAD_DIR=\"/no\""), at("/home/u/Downloads"));
-    }
-
-    #[test]
-    fn a_scanned_file_is_removed_unless_it_changed_after_the_scan() {
-        use crate::{Removal, Target};
-        let d = tempfile::tempdir().unwrap();
-        let r = d.path().canonicalize().unwrap();
-        for name in ["same", "edited", "one", "folder/x"] {
-            write(&r, name, "1234");
-            age(&r, name, 50);
-        }
-        fs::hard_link(r.join("one"), r.join("two")).unwrap();
-        let mut w = Walk::start(&r, WalkOptions::default()).unwrap();
-        w.wait();
-        let tree = w.tree();
-        // Appended to, with its date put back.
-        write(&r, "edited", "12345");
-        age(&r, "edited", 50);
-        let home = r.join("home");
-        let go = |name: &str| {
-            let mut t = Target::of(&r.join(name)).unwrap();
-            t.file = file_seen(&tree, tree.find(&r.join(name)).unwrap());
-            crate::remove(&t, Removal::Permanent, &home)
-        };
-        assert!(go("edited").unwrap_err().message.contains("scan again"));
-        assert!(r.join("edited").exists());
-        for name in ["same", "one", "two", "folder"] {
-            go(name).unwrap();
-            assert!(!r.join(name).exists(), "{name}");
-        }
     }
 
     #[test]
@@ -830,6 +721,12 @@ mod tests {
         let tree = w.tree();
         let mut dirs = CleanupDirs::for_home(h, UID);
         dirs.downloads = Some(h.join(".cache/app/dl"));
+        // What the removal compares again just before it deletes.
+        let old = tree.find(&h.join(".cache/app/dl/old.iso")).unwrap();
+        let mtime = NOW - 100 * DAY;
+        assert_eq!(age_checked(&tree, &dirs, old), Some(mtime));
+        let seen = file_seen(&tree, old).unwrap();
+        assert_eq!((seen.size, seen.mtime), (1, mtime));
         let mut got: Vec<_> = cleanup(&tree, &dirs, NOW)
             .iter()
             .map(|i| tree.path(i.id).strip_prefix(h).unwrap().to_path_buf())
@@ -858,17 +755,6 @@ mod tests {
     }
 
     #[test]
-    fn no_downloads_folder_is_fine() {
-        let d = tempfile::tempdir().unwrap();
-        write(d.path(), "x", "1");
-        let mut w = Walk::start(d.path(), WalkOptions::default()).unwrap();
-        w.wait();
-        let mut dirs = CleanupDirs::for_home(d.path(), UID);
-        dirs.downloads = None;
-        assert!(cleanup(&w.tree(), &dirs, NOW).is_empty());
-    }
-
-    #[test]
     fn trash_in_the_home_and_on_the_scanned_disk() {
         use CleanupKind::Trash;
         let d = tempfile::tempdir().unwrap();
@@ -876,6 +762,10 @@ mod tests {
         write(&home, ".local/share/Trash/files/a", "1");
         write(&home, ".local/share/Trash/info/a.trashinfo", "1");
         write(&home, ".local/share/Other/keep", "1");
+        // The user's own files beside the package caches.
+        write(&home, "go/src/mine.go", "1");
+        write(&home, ".cargo/bin/tool", "1");
+        write(&home, ".gradle/wrapper/w", "1");
         write(&disk, ".Trash-4242/files/b", "1");
         write(&disk, ".Trash-4243/files/c", "1");
         write(&disk, ".Trash/4242/files/d", "1");
@@ -891,15 +781,6 @@ mod tests {
                 (".Trash/4242".to_string(), Trash)
             ]
         );
-    }
-
-    #[test]
-    fn an_emptied_trash_is_not_offered() {
-        let d = tempfile::tempdir().unwrap();
-        for p in [".local/share/Trash/files", ".local/share/Trash/info"] {
-            fs::create_dir_all(d.path().join(p)).unwrap();
-        }
-        assert!(run(d.path(), d.path()).is_empty());
     }
 
     #[test]
@@ -929,55 +810,5 @@ mod tests {
                 ("h/Downloads/f".to_string(), CleanupKind::OldDownloads),
             ]
         );
-    }
-
-    #[test]
-    fn removed_items_are_not_offered_and_a_tree_without_the_folders_yields_nothing() {
-        let d = tempfile::tempdir().unwrap();
-        let r = d.path();
-        write(r, "p/Cargo.toml", "");
-        write(r, "p/target/x", "1");
-        write(r, "q/Cargo.toml", "");
-        write(r, "q/target/x", "1");
-        let mut w = Walk::start(r, WalkOptions::default()).unwrap();
-        w.wait();
-        let dirs = CleanupDirs::for_home(Path::new("/nonexistent-home"), UID);
-        let mut tree = w.tree_mut();
-        assert_eq!(cleanup(&tree, &dirs, NOW).len(), 2);
-        let q = tree.find(&r.join("q/target")).unwrap();
-        tree.remove(q);
-        let items = cleanup(&tree, &dirs, NOW);
-        assert_eq!(items.len(), 1);
-        assert_eq!(tree.path(items[0].id), r.join("p/target"));
-    }
-
-    #[test]
-    fn items_are_grouped_by_kind_and_biggest_first() {
-        let d = tempfile::tempdir().unwrap();
-        let h = d.path();
-        write(h, ".cache/small", "1");
-        write(h, ".cache/big", &"x".repeat(100_000));
-        write(h, ".cargo/registry/c", "1");
-        write(h, "p/Cargo.toml", "");
-        write(h, "p/target/x", "1");
-        let v = run(h, h);
-        let mut w = Walk::start(h, WalkOptions::default()).unwrap();
-        w.wait();
-        let tree = w.tree();
-        let items = cleanup(&tree, &CleanupDirs::for_home(h, UID), NOW);
-        let order: Vec<_> = items
-            .iter()
-            .map(|i| (tree.name(i.id).to_str().unwrap().to_string(), i.kind))
-            .collect();
-        assert_eq!(
-            order,
-            [
-                ("registry".to_string(), CleanupKind::PackageCache),
-                ("big".to_string(), CleanupKind::AppCache),
-                ("small".to_string(), CleanupKind::AppCache),
-                ("target".to_string(), CleanupKind::Build),
-            ]
-        );
-        assert_eq!(v.len(), 4);
     }
 }

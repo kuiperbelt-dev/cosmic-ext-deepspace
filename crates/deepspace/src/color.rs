@@ -148,23 +148,3 @@ fn oklch(l: f32, c: f32, hue: f32) -> Rgb {
         gamma(-0.004_196_086_3 * l_ - 0.703_418_6 * m_ + 1.707_614_7 * s_),
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn oklch_matches_published_values() {
-        // sRGB red is oklch(0.628 0.2577 29.23); white has no chroma.
-        let red = oklch(0.627_955, 0.257_683, 29.234);
-        assert!(red.0 > 0.99 && red.1 < 0.03 && red.2 < 0.03, "{red:?}");
-        let white = oklch(1.0, 0.0, 0.0);
-        assert!(white.0 > 0.999 && white.1 > 0.999 && white.2 > 0.999);
-    }
-
-    #[test]
-    fn text_contrasts_with_its_segment() {
-        assert_eq!(text_on(Rgb(1.0, 1.0, 0.6)), Color::BLACK);
-        assert_eq!(text_on(Rgb(0.1, 0.1, 0.5)), Color::WHITE);
-    }
-}

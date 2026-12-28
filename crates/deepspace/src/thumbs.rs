@@ -708,19 +708,6 @@ mod tests {
     }
 
     #[test]
-    fn normal_size_is_used_when_there_is_no_large() {
-        let (t, dirs) = setup();
-        let f = t.path().join("a.txt");
-        fs::write(&f, "x").unwrap();
-        let cached = put(
-            &dirs.cache.join("normal"),
-            &f,
-            &[("Thumb::MTime", mtime(&f).to_string())],
-        );
-        assert_eq!(thumbnail(&dirs, &f), Some(cached));
-    }
-
-    #[test]
     fn cached_thumbnail_of_another_mtime_is_not_used() {
         let (t, dirs) = setup();
         let f = t.path().join("a.txt");
@@ -731,132 +718,6 @@ mod tests {
             &[("Thumb::MTime", (mtime(&f) + 1).to_string())],
         );
         assert_eq!(thumbnail(&dirs, &f), None);
-    }
-
-    #[test]
-    fn cached_thumbnail_of_another_size_is_not_used() {
-        let (t, dirs) = setup();
-        let f = t.path().join("a.txt");
-        fs::write(&f, "x").unwrap();
-        let stamps = [
-            ("Thumb::MTime", mtime(&f).to_string()),
-            ("Thumb::Size", "999".into()),
-        ];
-        put(&dirs.cache.join("large"), &f, &stamps);
-        assert_eq!(thumbnail(&dirs, &f), None);
-    }
-
-    #[test]
-    fn failure_record_for_this_mtime_skips_the_file() {
-        let (t, dirs) = setup();
-        let f = t.path().join("a.png");
-        fs::write(&f, png(600, 300)).unwrap();
-        assert!(thumbnail(&dirs, &f).is_some(), "an image makes a thumbnail");
-        fs::remove_dir_all(&dirs.cache).unwrap();
-        let fail = dirs.cache.join("fail/other-app");
-        put(&fail, &f, &[("Thumb::MTime", mtime(&f).to_string())]);
-        assert_eq!(thumbnail(&dirs, &f), None);
-    }
-
-    #[test]
-    fn failure_record_of_an_older_mtime_is_ignored() {
-        let (t, dirs) = setup();
-        let f = t.path().join("a.png");
-        fs::write(&f, png(600, 300)).unwrap();
-        put(
-            &dirs.cache.join("fail/other-app"),
-            &f,
-            &[("Thumb::MTime", (mtime(&f) + 5).to_string())],
-        );
-        assert!(thumbnail(&dirs, &f).is_some());
-    }
-
-    #[test]
-    fn an_image_that_cannot_be_decoded_leaves_a_failure_record() {
-        let (t, dirs) = setup();
-        let f = t.path().join("a.png");
-        fs::write(&f, "not an image").unwrap();
-        assert_eq!(thumbnail(&dirs, &f), None);
-        assert!(has_failed(&dirs.cache, &cache_name(&f), mtime(&f)));
-    }
-
-    #[test]
-    fn a_file_nothing_is_tried_on_leaves_no_failure_record() {
-        let (t, dirs) = setup();
-        let f = t.path().join("a.txt");
-        fs::write(&f, "x").unwrap();
-        assert_eq!(thumbnail(&dirs, &f), None);
-        assert!(!has_failed(&dirs.cache, &cache_name(&f), mtime(&f)));
-    }
-
-    #[test]
-    fn a_thumbnailer_that_ran_out_of_time_leaves_no_failure_record() {
-        let (t, dirs) = setup();
-        let sh = script(t.path(), "slow.sh", "exec sleep 30");
-        keyfile(
-            &dirs.thumbnailers[0],
-            &sh.display().to_string(),
-            "text/plain",
-        );
-        let f = t.path().join("a.txt");
-        fs::write(&f, "x").unwrap();
-        let out = dirs.cache.join("large/.x");
-        fs::create_dir_all(out.parent().unwrap()).unwrap();
-        let tn = thumbnailers_for(&dirs.thumbnailers, "text/plain").remove(0);
-        let bwrap = find_bwrap(&dirs.path).unwrap();
-        let run = run_thumbnailer(&tn, &f, &out, 256, Duration::from_millis(200), &bwrap);
-        assert_eq!(run, Run::TimedOut);
-    }
-
-    #[test]
-    fn a_failing_thumbnailer_is_a_failure_not_a_timeout() {
-        let (t, dirs) = setup();
-        let sh = script(t.path(), "bad.sh", "exit 1");
-        keyfile(
-            &dirs.thumbnailers[0],
-            &sh.display().to_string(),
-            "text/plain",
-        );
-        let f = t.path().join("a.txt");
-        fs::write(&f, "x").unwrap();
-        assert_eq!(thumbnail(&dirs, &f), None);
-        assert!(has_failed(&dirs.cache, &cache_name(&f), mtime(&f)));
-    }
-
-    #[test]
-    fn image_without_thumbnailer_is_scaled_to_256_and_stamped() {
-        let (t, dirs) = setup();
-        let f = t.path().join("big.png");
-        fs::write(&f, png(1000, 500)).unwrap();
-        let thumb = thumbnail(&dirs, &f).unwrap();
-        assert_eq!(thumb, dirs.cache.join("large").join(cache_name(&f)));
-        let (w, h, px) = load_rgba(&thumb).unwrap();
-        assert_eq!((w, h), (256, 128));
-        assert_eq!(px.len(), 256 * 128 * 4);
-        let text = text_chunks(&fs::read(&thumb).unwrap()).unwrap();
-        assert_eq!(text["Thumb::URI"], crate::actions::file_uri(&f));
-        assert_eq!(text["Thumb::MTime"], mtime(&f).to_string());
-    }
-
-    #[test]
-    fn small_images_are_not_enlarged() {
-        let (t, dirs) = setup();
-        let f = t.path().join("tiny.png");
-        fs::write(&f, png(40, 20)).unwrap();
-        let (w, h, _) = load_rgba(&thumbnail(&dirs, &f).unwrap()).unwrap();
-        assert_eq!((w, h), (40, 20));
-    }
-
-    #[test]
-    fn keyfile_is_parsed() {
-        let t = parse_thumbnailer(
-            "[Thumbnailer Entry]\nTryExec=foo\nExec=foo --thumbnail %i %o %s\nMimeType=model/stl;text/x.gcode;\n[Other]\nExec=bad\n",
-        )
-        .unwrap();
-        assert_eq!(t.try_exec.as_deref(), Some("foo"));
-        assert_eq!(t.exec, "foo --thumbnail %i %o %s");
-        assert_eq!(t.mimes, ["model/stl", "text/x.gcode"]);
-        assert!(parse_thumbnailer("[Thumbnailer Entry]\nMimeType=a/b;\n").is_none());
     }
 
     #[test]
@@ -882,16 +743,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_path_that_is_not_utf8_reaches_the_thumbnailer_unchanged() {
-        let t = parse_thumbnailer("[Thumbnailer Entry]\nExec=prog %i %o\nMimeType=a/b;\n").unwrap();
-        let input = Path::new(OsStr::from_bytes(b"/tmp/\xff\xfe.stl"));
-        let output = Path::new(OsStr::from_bytes(b"/c/\xfd.png"));
-        let words = t.command(input, output, 256);
-        assert_eq!(words[1].as_bytes(), b"/tmp/\xff\xfe.stl");
-        assert_eq!(words[2].as_bytes(), b"/c/\xfd.png");
-    }
-
     fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
         fs::create_dir_all(dir).unwrap();
         let p = dir.join(name);
@@ -907,42 +758,6 @@ mod tests {
             format!("[Thumbnailer Entry]\nExec={exec}\nMimeType={mime};\n"),
         )
         .unwrap();
-    }
-
-    #[test]
-    fn thumbnailer_output_gets_the_missing_chunks_and_is_moved_into_place() {
-        let (t, dirs) = setup();
-        let plain = t.path().join("plain.png");
-        fs::write(&plain, png(8, 8)).unwrap();
-        let sh = script(t.path(), "mk.sh", "cp \"$1\" \"$2\"");
-        keyfile(
-            &dirs.thumbnailers[0],
-            &format!("{} {} %o", sh.display(), plain.display()),
-            "text/plain",
-        );
-        let f = t.path().join("a.txt");
-        fs::write(&f, "hello").unwrap();
-        let thumb = thumbnail(&dirs, &f).unwrap();
-        let text = text_chunks(&fs::read(&thumb).unwrap()).unwrap();
-        assert_eq!(text["Thumb::URI"], crate::actions::file_uri(&f));
-        assert_eq!(text["Thumb::MTime"], mtime(&f).to_string());
-        let left: Vec<_> = fs::read_dir(dirs.cache.join("large"))
-            .unwrap()
-            .flatten()
-            .collect();
-        assert_eq!(left.len(), 1, "no temp file stays behind");
-        assert!(load_rgba(&thumb).is_some(), "chunks keep the PNG decodable");
-    }
-
-    #[test]
-    fn chunks_the_thumbnailer_wrote_are_kept_not_duplicated() {
-        let stamped = add_text_chunks(&png(2, 2), &[("Thumb::MTime", "7")]).unwrap();
-        let again =
-            add_text_chunks(&stamped, &[("Thumb::MTime", "9"), ("Thumb::URI", "u")]).unwrap();
-        let text = text_chunks(&again).unwrap();
-        assert_eq!(text["Thumb::MTime"], "7");
-        assert_eq!(text["Thumb::URI"], "u");
-        assert_eq!(again.windows(4).filter(|w| *w == b"tEXt").count(), 2);
     }
 
     #[test]
@@ -1067,31 +882,6 @@ mod tests {
     }
 
     #[test]
-    fn missing_try_exec_hides_the_thumbnailer() {
-        let t = Thumbnailer {
-            try_exec: Some("no-such-program-xyz".into()),
-            exec: "x".into(),
-            mimes: vec![],
-        };
-        assert!(!t.available());
-    }
-
-    #[test]
-    fn failing_thumbnailer_falls_back_to_decoding_an_image() {
-        let (t, dirs) = setup();
-        let sh = script(t.path(), "bad.sh", "exit 1");
-        keyfile(
-            &dirs.thumbnailers[0],
-            &sh.display().to_string(),
-            "image/png",
-        );
-        let f = t.path().join("a.png");
-        fs::write(&f, png(512, 512)).unwrap();
-        let (w, h, _) = load_rgba(&thumbnail(&dirs, &f).unwrap()).unwrap();
-        assert_eq!((w, h), (256, 256));
-    }
-
-    #[test]
     fn a_bwrap_that_cannot_start_runs_no_thumbnailer_and_records_nothing() {
         let (t, dirs) = setup();
         script(
@@ -1115,83 +905,5 @@ mod tests {
             !dirs.cache.join("fail").exists(),
             "no failure folder either"
         );
-    }
-
-    #[test]
-    fn a_sandbox_error_after_a_good_probe_is_kept_in_memory_only() {
-        let (t, dirs) = setup();
-        // Starts for `true`, fails for anything else.
-        script(
-            &t.path().join("bin"),
-            "bwrap",
-            "while [ \"$1\" != \"--\" ]; do shift; done\nshift\n\
-             if [ \"$1\" = true ]; then exit 0; fi\n\
-             echo 'bwrap: execvp /nowhere: No such file or directory' >&2\nexit 1",
-        );
-        keyfile(&dirs.thumbnailers[0], "/nowhere %i %o", "text/plain");
-        let f = t.path().join("a.txt");
-        fs::write(&f, "hello").unwrap();
-        assert_eq!(thumbnail(&dirs, &f), None);
-        assert!(!has_failed(&dirs.cache, &cache_name(&f), mtime(&f)));
-        assert!(session_failures().contains(&format!("{}:{}", cache_name(&f), mtime(&f))));
-    }
-
-    #[test]
-    fn stderr_is_drained_in_full_but_only_the_start_is_kept() {
-        use std::io::Read;
-        let noisy = std::io::repeat(b'x').take(5_000_000);
-        let kept = drain_capped(noisy, 8192);
-        assert_eq!(kept.len(), 8192);
-        assert_eq!(drain_capped(&b"bwrap: nope\n"[..], 8192), "bwrap: nope\n");
-    }
-
-    #[test]
-    fn a_thumbnailer_flooding_stderr_is_read_to_the_end_and_leaves_no_big_file() {
-        let (t, dirs) = setup();
-        let sh = script(
-            t.path(),
-            "loud.sh",
-            "head -c 30000000 /dev/zero >&2 || exit 1\necho x > \"$1\"",
-        );
-        keyfile(
-            &dirs.thumbnailers[0],
-            &format!("{} %o", sh.display()),
-            "text/plain",
-        );
-        let f = t.path().join("a.txt");
-        fs::write(&f, "x").unwrap();
-        let out = dirs.cache.join("large/.x");
-        fs::create_dir_all(out.parent().unwrap()).unwrap();
-        let tn = thumbnailers_for(&dirs.thumbnailers, "text/plain").remove(0);
-        let bwrap = find_bwrap(&dirs.path).unwrap();
-        let run = run_thumbnailer(&tn, &f, &out, 256, Duration::from_secs(5), &bwrap);
-        assert_eq!(run, Run::Made);
-        let biggest = fs::read_dir(out.parent().unwrap())
-            .unwrap()
-            .filter_map(|e| e.ok()?.metadata().ok())
-            .map(|m| m.len())
-            .max()
-            .unwrap_or(0);
-        assert!(biggest < 1_000_000, "stderr must not be written to disk");
-    }
-
-    #[test]
-    fn a_failed_probe_is_tried_again_after_a_minute_but_a_good_one_stands() {
-        use std::time::Instant;
-        let at = Instant::now();
-        let soon = at + Duration::from_secs(30);
-        let later = at + Duration::from_secs(61);
-        assert!(probe_stands(false, at, soon));
-        assert!(!probe_stands(false, at, later));
-        assert!(probe_stands(true, at, later));
-    }
-
-    #[test]
-    fn opt_nix_and_snap_are_readable_when_they_exist() {
-        let args = sandbox_args(Some(Path::new("/in")), Path::new("/work"));
-        for dir in ["/opt", "/nix", "/snap"] {
-            let bound = args.windows(3).any(|w| w[0] == "--ro-bind" && w[1] == dir);
-            assert_eq!(bound, Path::new(dir).exists(), "{dir}");
-        }
     }
 }

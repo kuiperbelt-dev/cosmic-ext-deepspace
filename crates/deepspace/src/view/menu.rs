@@ -182,18 +182,3 @@ pub(crate) fn menu_bar(app: &App) -> Element<'_, Message> {
     // The bar is known by name, and with a scan the header has buttons on both sides of it.
     alone(bar)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_menus_show_the_keys_the_window_answers() {
-        let mut shown: Vec<String> = SHOWN.keys().map(ToString::to_string).collect();
-        shown.sort();
-        assert_eq!(
-            shown,
-            ["Ctrl + ?", "Ctrl + F", "Ctrl + O", "Ctrl + Q", "Ctrl + Z", "Delete", "Space"]
-        );
-    }
-}

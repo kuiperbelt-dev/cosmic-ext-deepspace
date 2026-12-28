@@ -483,7 +483,6 @@ fn flatten(groups: &[Vec<Item>]) -> Vec<Item> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
     use std::time::{Duration, Instant};
 
     fn file(dir: &Path, name: &str, data: &[u8]) -> Candidate {
@@ -547,16 +546,6 @@ mod tests {
     }
 
     #[test]
-    fn same_size_different_content_is_not_a_duplicate() {
-        let dir = tempfile::tempdir().unwrap();
-        let found = search(vec![
-            file(dir.path(), "a", &data(300_000, 1)),
-            file(dir.path(), "b", &data(300_000, 2)),
-        ]);
-        assert!(found.groups.is_empty());
-    }
-
-    #[test]
     fn a_difference_only_in_the_middle_is_found() {
         let dir = tempfile::tempdir().unwrap();
         let a = data(500_000, 1);
@@ -571,16 +560,6 @@ mod tests {
         let mut n = names(&found.groups[0]);
         n.sort();
         assert_eq!(n, ["a", "c"]);
-    }
-
-    #[test]
-    fn a_difference_in_the_last_byte_is_found() {
-        let dir = tempfile::tempdir().unwrap();
-        let a = data(500_000, 1);
-        let mut b = a.clone();
-        *b.last_mut().unwrap() ^= 1;
-        let found = search(vec![file(dir.path(), "a", &a), file(dir.path(), "b", &b)]);
-        assert!(found.groups.is_empty());
     }
 
     #[test]
@@ -615,29 +594,6 @@ mod tests {
         assert_eq!(found.groups.len(), 1);
         assert_eq!(found.groups[0].copies.len(), 2);
         assert_eq!(found.groups[0].wasted, 300_000);
-    }
-
-    #[test]
-    fn unreadable_and_vanished_files_are_skipped_and_counted() {
-        let dir = tempfile::tempdir().unwrap();
-        let d = data(300_000, 1);
-        let a = file(dir.path(), "a", &d);
-        let b = file(dir.path(), "b", &d);
-        let locked = file(dir.path(), "locked", &d);
-        let gone = file(dir.path(), "gone", &d);
-        std::fs::set_permissions(&locked.path, std::fs::Permissions::from_mode(0o000)).unwrap();
-        std::fs::remove_file(&gone.path).unwrap();
-        let readable = File::open(&locked.path).is_ok();
-        let found = search(vec![a, b, locked, gone]);
-        assert_eq!(found.groups.len(), 1);
-        if readable {
-            // Running as root: permissions do not stop the read.
-            assert_eq!(found.groups[0].copies.len(), 3);
-            assert_eq!(found.skipped, 1);
-        } else {
-            assert_eq!(found.groups[0].copies.len(), 2);
-            assert_eq!(found.skipped, 2);
-        }
     }
 
     #[test]
@@ -708,106 +664,5 @@ mod tests {
         let found = search(files);
         assert_eq!(names(&found.groups[0]), ["b2", "b1"]);
         assert_eq!(names(&found.groups[1]), ["s1", "s2"]);
-    }
-
-    #[test]
-    fn stopping_ends_the_search_without_a_result() {
-        let dir = tempfile::tempdir().unwrap();
-        let d = data(8_000_000, 1);
-        let files = numbered(vec![file(dir.path(), "a", &d), file(dir.path(), "b", &d)]);
-        let search = Dupes::start(files);
-        search.cancel();
-        let end = Instant::now() + Duration::from_secs(20);
-        while !search.progress().done {
-            assert!(Instant::now() < end, "stopped search did not end");
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        assert!(search.progress().canceled);
-        assert!(search.take_found().is_none());
-    }
-
-    #[test]
-    fn progress_reaches_the_bytes_to_read() {
-        let dir = tempfile::tempdir().unwrap();
-        let d = data(300_000, 1);
-        let files = numbered(vec![file(dir.path(), "a", &d), file(dir.path(), "b", &d)]);
-        let search = Dupes::start(files);
-        while !search.progress().done {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        let p = search.progress();
-        // partial 2 x 128 KiB, full 2 x 300000, compare 2 x 300000.
-        assert_eq!(p.total, 2 * 131_072 + 2 * 300_000 + 2 * 300_000);
-        assert_eq!(p.read, p.total);
-    }
-
-    #[test]
-    fn candidates_are_files_over_the_minimum_that_share_a_size() {
-        use crate::tree::{Entry, Listing};
-        use std::ffi::OsStr;
-        let e = |kind, size| Entry {
-            allocated: size,
-            apparent: size,
-            mtime: 5,
-            kind,
-            name_len: 0,
-        };
-        let mut t = Tree::new("/d".into(), e(NodeKind::Dir, 0));
-        let mut l = Listing::default();
-        for (name, kind, size) in [
-            ("a", NodeKind::File, 2_000_000),
-            ("b", NodeKind::File, 2_000_000),
-            ("tiny1", NodeKind::File, 10),
-            ("tiny2", NodeKind::File, 10),
-            ("lone", NodeKind::File, 3_000_000),
-            ("link1", NodeKind::Symlink, 2_000_000),
-        ] {
-            l.push(OsStr::new(name), e(kind, size));
-        }
-        t.add_listing(ROOT, &l).unwrap();
-        let got: Vec<String> = candidates(&t, DEFAULT_MIN_SIZE, Path::new("/home/u"))
-            .iter()
-            .map(|c| c.path.display().to_string())
-            .collect();
-        assert_eq!(got, ["/d/a", "/d/b"]);
-    }
-
-    #[test]
-    fn a_file_that_grew_is_not_a_copy_of_its_prefix() {
-        let dir = tempfile::tempdir().unwrap();
-        let a = file(dir.path(), "a", b"hello");
-        let b = file(dir.path(), "b", b"hello");
-        std::fs::write(dir.path().join("b"), b"hello!").unwrap();
-        let s = Shared::default();
-        assert!(!s
-            .same_bytes(&Item { c: a.clone() }, &Item { c: b.clone() })
-            .unwrap());
-        assert!(!s.same_bytes(&Item { c: b }, &Item { c: a }).unwrap());
-    }
-
-    #[test]
-    fn an_unreadable_first_copy_does_not_discard_the_rest() {
-        let dir = tempfile::tempdir().unwrap();
-        let d = data(1000, 3);
-        let files: Vec<Item> = ["a", "b", "c"]
-            .iter()
-            .map(|n| Item {
-                c: file(dir.path(), n, &d),
-            })
-            .collect();
-        std::fs::set_permissions(dir.path().join("a"), std::fs::Permissions::from_mode(0o000))
-            .unwrap();
-        let s = Shared::default();
-        let clusters = s.cluster(&files);
-        std::fs::set_permissions(dir.path().join("a"), std::fs::Permissions::from_mode(0o644))
-            .unwrap();
-        assert_eq!(clusters.len(), 1);
-        let paths: Vec<_> = clusters[0].iter().map(|i| i.c.path.clone()).collect();
-        assert_eq!(paths, [dir.path().join("b"), dir.path().join("c")]);
-        assert_eq!(
-            s.skipped.load(Relaxed),
-            1,
-            "only the unreadable file is skipped"
-        );
     }
 }

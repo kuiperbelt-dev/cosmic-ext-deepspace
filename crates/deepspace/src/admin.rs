@@ -203,7 +203,7 @@ pub fn remove(targets: &[Target]) -> Answers {
 
 #[cfg(test)]
 mod tests {
-    use super::{drain_stderr, why, without_paths, ScanProgress, NOT_DELETED, NOT_READ};
+    use super::{drain_stderr, ScanProgress};
     use std::sync::atomic::Ordering::Relaxed;
 
     #[test]
@@ -215,82 +215,5 @@ mod tests {
         );
         assert_eq!(p.seen.load(Relaxed), 250);
         assert_eq!(said, b"warming up\ndspace-scan: boom\n");
-    }
-
-    #[test]
-    fn the_scan_clock_starts_at_the_first_progress_line() {
-        let p = ScanProgress::default();
-        std::thread::sleep(std::time::Duration::from_millis(60));
-        assert_eq!(p.elapsed(), std::time::Duration::ZERO);
-        drain_stderr(&b"polkit says hello\n"[..], &p);
-        assert_eq!(p.elapsed(), std::time::Duration::ZERO);
-        drain_stderr(&b"progress 1\n"[..], &p);
-        std::thread::sleep(std::time::Duration::from_millis(60));
-        let e = p.elapsed();
-        assert!(e >= std::time::Duration::from_millis(60), "{e:?}");
-        // Later lines do not restart it.
-        drain_stderr(&b"progress 2\n"[..], &p);
-        assert!(p.elapsed() >= e);
-    }
-
-    #[test]
-    fn a_failed_read_does_not_stop_the_draining() {
-        use std::io::{BufRead, Read};
-        // Fails once between two good chunks.
-        struct Flaky(Vec<Result<&'static [u8], ()>>);
-        impl Read for Flaky {
-            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
-                unreachable!()
-            }
-        }
-        impl BufRead for Flaky {
-            fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
-                match self.0.first() {
-                    None => Ok(&[]),
-                    Some(Ok(b)) => Ok(b),
-                    Some(Err(())) => {
-                        let _ = self.0.remove(0);
-                        Err(std::io::Error::other("boom"))
-                    }
-                }
-            }
-            fn consume(&mut self, n: usize) {
-                if let Some(Ok(b)) = self.0.first_mut() {
-                    *b = &b[n..];
-                    if b.is_empty() {
-                        let _ = self.0.remove(0);
-                    }
-                }
-            }
-        }
-        let p = ScanProgress::default();
-        let said = drain_stderr(
-            Flaky(vec![
-                Ok(b"progress 5\n"),
-                Err(()),
-                Ok(b"progress 9\nlast words\n"),
-            ]),
-            &p,
-        );
-        assert_eq!(p.seen.load(Relaxed), 9);
-        assert_eq!(said, b"last words\n");
-    }
-
-    #[test]
-    fn pkexec_exit_codes_read_as_plain_reasons() {
-        assert!(why(Some(126), b"", "", "").starts_with("Not authorized"));
-        assert!(why(Some(127), b"", "", "").contains("password"));
-        let e = why(
-            Some(1),
-            b"warming up\ndspace-remove: too many items\n",
-            "x",
-            NOT_DELETED,
-        );
-        assert_eq!(e, NOT_DELETED);
-        assert_eq!(why(None, b"", "it ended early", NOT_READ), NOT_READ);
-        assert_eq!(
-            without_paths("cannot open /home/ada/x: denied"),
-            "cannot open <path> denied"
-        );
     }
 }

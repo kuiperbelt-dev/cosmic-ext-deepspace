@@ -190,6 +190,12 @@ fn clear_during_a_new_scan_clears_what_waits_for_it_too() {
     fs::write(dir.path().join("f"), "x").unwrap();
     scan(&mut app, Message::Scan(dir.path().into()));
     pick(&mut app, &dir.path().join("f"));
+    let _ = app.update(Message::Review);
+    let review = app.review.take().unwrap();
+    assert!(
+        review.items[0].target.file.is_some(),
+        "compared before it goes"
+    );
     let _ = app.update(Message::Rescan);
     let _ = app.update(Message::ClearMarks);
     scan(&mut app, Message::Tick);

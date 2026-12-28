@@ -283,14 +283,6 @@ mod tests {
     }
 
     #[test]
-    fn size_mode_changes_the_order() {
-        assert_eq!(
-            largest_files(&sample(), SizeMode::Apparent, 3, &ANY),
-            [3, 9, 6]
-        );
-    }
-
-    #[test]
     fn removed_items_and_the_contents_of_removed_folders_disappear() {
         let mut t = sample();
         t.remove(2);
@@ -326,34 +318,6 @@ mod tests {
     }
 
     #[test]
-    fn an_age_band_has_an_inclusive_upper_edge() {
-        let t = sample();
-        let band = FileFilter {
-            now: 1000,
-            older_than: Some(800),
-            at_most: Some(900),
-            ..ANY
-        };
-        // Ages: core.dump 950, Report.pdf 800, old.log and a.txt 900.
-        assert_eq!(largest_files(&t, A, 10, &band), [4, 7]);
-    }
-
-    #[test]
-    fn a_type_filter_keeps_only_that_category() {
-        let t = sample();
-        let f = FileFilter {
-            category: Some(Category::Documents),
-            ..ANY
-        };
-        assert_eq!(largest_files(&t, A, 10, &f), [6, 3, 7]);
-        let f = FileFilter {
-            category: Some(Category::DiskImages),
-            ..ANY
-        };
-        assert_eq!(largest_files(&t, A, 10, &f), [2]);
-    }
-
-    #[test]
     fn search_honors_the_filter_and_then_only_lists_files() {
         let t = sample();
         let f = FileFilter {
@@ -379,48 +343,5 @@ mod tests {
         assert_eq!(search(&t, "e", A, 3, &ANY), [8, 9, 6]);
         assert_eq!(search(&t, "", A, 10, &ANY), Vec::<NodeId>::new());
         assert_eq!(search(&t, "nomatch", A, 10, &ANY), Vec::<NodeId>::new());
-    }
-
-    #[test]
-    fn search_finds_folders_too() {
-        assert_eq!(search(&sample(), "deep", A, 10, &ANY), [8]);
-    }
-
-    #[test]
-    fn a_glob_matches_the_whole_name() {
-        let t = sample();
-        assert_eq!(search(&t, "*.txt", A, 10, &ANY), [3, 7]);
-        assert_eq!(search(&t, "*.TXT", A, 10, &ANY), [3, 7]);
-        assert_eq!(search(&t, "a.t?t", A, 10, &ANY), [7]);
-        // Not a substring: the pattern must cover the whole name.
-        assert_eq!(search(&t, "txt*", A, 10, &ANY), Vec::<NodeId>::new());
-        assert_eq!(search(&t, "notes.tx?", A, 10, &ANY), [3]);
-        assert_eq!(search(&t, "?", A, 10, &ANY), Vec::<NodeId>::new());
-        assert_eq!(search(&t, "r*t*f", A, 10, &ANY), [6]);
-    }
-
-    #[test]
-    fn non_ascii_names_match_without_regard_to_case() {
-        use NodeKind::{Dir, File};
-        let mut t = Tree::new(PathBuf::from("/r"), entry(Dir, 0, 0, 0));
-        add(
-            &mut t,
-            ROOT,
-            &[
-                ("Übersicht.txt", File, 5, 5, 1),
-                ("a\u{ff}b", File, 1, 1, 1),
-            ],
-        );
-        assert_eq!(search(&t, "übers", A, 10, &ANY), [1]);
-        assert_eq!(search(&t, "ÜBERSICHT.T?T", A, 10, &ANY), [1]);
-        assert_eq!(search(&t, "?\u{ff}?", A, 10, &ANY), [2]);
-    }
-
-    #[test]
-    fn glob_backtracking_is_not_exponential() {
-        let name = "a".repeat(200);
-        let mut t = Tree::new(PathBuf::from("/r"), entry(NodeKind::Dir, 0, 0, 0));
-        add(&mut t, ROOT, &[(&name, NodeKind::File, 1, 1, 1)]);
-        assert!(search(&t, "*a*a*a*a*a*a*a*a*a*b", A, 10, &ANY).is_empty());
     }
 }

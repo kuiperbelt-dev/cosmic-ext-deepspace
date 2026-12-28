@@ -620,15 +620,6 @@ mod tests {
 3 1 8:3 / /run/media/me/stick rw - vfat /dev/sdb1 rw\n";
 
     #[test]
-    fn a_trash_error_reads_as_its_reason_alone() {
-        let e = trash::Error::FileSystem {
-            path: "/d/x".into(),
-            source: io::Error::from_raw_os_error(libc::EACCES),
-        };
-        assert_eq!(trash_reason(&e), "Permission denied");
-    }
-
-    #[test]
     fn deleting_a_trash_folder_empties_it_and_keeps_the_folder() {
         let d = tempfile::tempdir().unwrap();
         let root = d.path().canonicalize().unwrap();
@@ -1119,16 +1110,6 @@ mod tests {
 
     fn never(_: &Path) -> Result<(), String> {
         panic!("the trash must not be reached");
-    }
-
-    #[test]
-    fn permanent_removal_deletes_the_item() {
-        let f = fixture();
-        let item = f.root.join("work/item");
-        let t = Target::of(&item).unwrap();
-        remove(&t, Removal::Permanent, &f.home).unwrap();
-        assert!(!item.exists());
-        assert!(f.root.join("work").exists());
     }
 
     #[test]

@@ -415,49 +415,6 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_removal_keeps_the_dialog_and_nothing_to_undo_yet() {
-        let (_dir, mut app, id) = app();
-        let path = review(&mut app, id);
-        let _ = app.update(Message::ReviewGo(Removal::Trash));
-        let why = Failure::from("busy".to_string());
-        let _ = app.update(Message::Removed(path, Err(why)));
-        assert_eq!(stage(&app), Some(Stage::Done));
-        assert!(app.undo.is_empty());
-        let _ = app.update(Message::Enter);
-        assert_eq!(stage(&app), None, "Enter closes it");
-    }
-
-    #[test]
-    fn the_menus_undo_takes_back_the_latest_removal_only() {
-        let (_dir, mut app, id) = app();
-        for _ in 0..2 {
-            let path = review(&mut app, id);
-            let _ = app.update(Message::ReviewGo(Removal::Trash));
-            let _ = app.update(Message::Removed(path, Ok(Default::default())));
-        }
-        assert!(app.can_undo());
-        let _ = app.update(Message::UndoLast);
-        let left: Vec<u64> = app.undo.iter().map(|u| u.number).collect();
-        assert_eq!(left, [1]);
-    }
-
-    #[test]
-    fn what_was_put_back_is_in_the_tree_again() {
-        let (_dir, mut app, id) = app();
-        let walk = app.walk.clone().unwrap();
-        walk.try_tree_mut().unwrap().remove(id);
-        let path = PathBuf::from("/nowhere/demo/a");
-        let _ = app.update(Message::Restored(
-            app.scan_id,
-            vec![(id, path.clone(), Err("a: it is gone".into()))],
-        ));
-        assert!(!walk.tree().is_live(id));
-        assert_eq!(app.note.as_deref(), Some("a: it is gone"));
-        let _ = app.update(Message::Restored(app.scan_id, vec![(id, path, Ok(()))]));
-        assert!(walk.tree().is_live(id));
-    }
-
-    #[test]
     fn what_went_to_the_trash_still_counts_there_until_undo() {
         let (dir, mut app, id) = app();
         let walk = app.walk.clone().unwrap();

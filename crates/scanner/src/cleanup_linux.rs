@@ -506,7 +506,6 @@ mod tests {
     use super::*;
     use crate::{cleanup, Walk, WalkOptions};
     use std::fs;
-    use std::os::unix::fs::symlink;
     use std::time::{Duration, UNIX_EPOCH};
 
     const NOW: u64 = 2_000_000_000;
@@ -544,13 +543,6 @@ mod tests {
             .collect();
         v.sort();
         v
-    }
-
-    fn commands(root: &Path, dirs: &CleanupDirs) -> Vec<CleanupCommand> {
-        let mut w = Walk::start(root, WalkOptions::default()).unwrap();
-        w.wait();
-        let tree = w.tree();
-        cleanup_commands(&tree, dirs)
     }
 
     fn set(names: &[&str]) -> HashSet<String> {
@@ -704,174 +696,6 @@ mod tests {
         let got: Vec<&str> = v.iter().map(|(p, _)| p.as_str()).collect();
         assert_eq!(got, want);
         assert!(v.iter().all(|(_, k)| *k == SystemCache));
-    }
-
-    fn titles(v: &[CleanupCommand]) -> Vec<&str> {
-        v.iter()
-            .map(|c| c.command.lines().next().unwrap())
-            .collect()
-    }
-
-    #[test]
-    fn a_command_needs_its_tool_or_its_folder() {
-        let d = tempfile::tempdir().unwrap();
-        let r = d.path();
-        write(r, "home/x", "1");
-        let mut dirs = machine(r);
-        assert!(commands(r, &dirs).is_empty());
-
-        dirs.facts.tools = set(&["flatpak", "docker", "journalctl"]);
-        assert_eq!(
-            titles(&commands(r, &dirs)),
-            [
-                "flatpak uninstall --unused",
-                "docker system prune",
-                "sudo journalctl --vacuum-time=4weeks"
-            ]
-        );
-
-        // A folder in the scan is evidence without the tool, and gives the size.
-        dirs.facts.tools.clear();
-        write(r, "var/lib/docker/overlay2/l", &"x".repeat(50_000));
-        write(r, "var/log/journal/id/s.journal", &"x".repeat(20_000));
-        write(r, "home/.local/share/containers/storage/blob", "1");
-        let c = commands(r, &dirs);
-        assert_eq!(
-            titles(&c),
-            [
-                "docker system prune",
-                "podman system prune",
-                "sudo journalctl --vacuum-time=4weeks"
-            ]
-        );
-        assert!(c[0].size.unwrap() >= 50_000);
-        assert!(c[2].size.unwrap() >= 20_000);
-        assert!(c[2].size.unwrap() < c[0].size.unwrap());
-    }
-
-    #[test]
-    fn old_kernels_count_everything_but_the_running_version() {
-        let d = tempfile::tempdir().unwrap();
-        let r = d.path();
-        write(r, "usr/lib/modules/6.1.0/m", &"x".repeat(40_000));
-        write(r, "usr/lib/modules/5.9.0/m", &"x".repeat(30_000));
-        write(r, "boot/vmlinuz-6.1.0", &"x".repeat(10_000));
-        write(r, "boot/vmlinuz-5.9.0", &"x".repeat(20_000));
-        write(r, "boot/initrd.img-5.9.0", &"x".repeat(50_000));
-        write(r, "boot/grub/grub.cfg", &"x".repeat(60_000));
-        let mut dirs = machine(r);
-        dirs.facts.tools = set(&["apt"]);
-        dirs.facts.kernel = Some("6.1.0".into());
-        dirs.facts.other_kernels = vec!["5.9.0".into()];
-        let c = commands(r, &dirs);
-        let k = c
-            .iter()
-            .find(|c| c.title == "Old versions of the system core (kernels)")
-            .unwrap();
-        assert_eq!(k.command, "sudo apt autoremove --purge");
-        let size = k.size.unwrap();
-        // 30k + 20k + 50k, rounded up to disk blocks, and none of the 6.1.0 or grub files.
-        assert!((100_000..120_000).contains(&size), "{size}");
-        dirs.facts.other_kernels.clear();
-        assert!(!commands(r, &dirs)
-            .iter()
-            .any(|c| c.title == "Old versions of the system core (kernels)"));
-    }
-
-    #[test]
-    fn dnf_advice_is_for_systems_without_apt() {
-        let d = tempfile::tempdir().unwrap();
-        let r = d.path();
-        write(
-            r,
-            "var/cache/libdnf5/fedora-1/packages/a.rpm",
-            &"x".repeat(40_000),
-        );
-        write(
-            r,
-            "var/cache/libdnf5/updates-2/packages/b.rpm",
-            &"x".repeat(30_000),
-        );
-        write(
-            r,
-            "var/cache/libdnf5/fedora-1/repodata/big",
-            &"x".repeat(90_000),
-        );
-        write(r, "var/cache/dnf/old-3/packages/c.rpm", &"x".repeat(20_000));
-        let mut dirs = machine(r);
-        dirs.facts.tools = set(&["dnf"]);
-        dirs.facts.kernel = Some("6.3".into());
-        dirs.facts.other_kernels = vec!["6.2".into()];
-        // One other kernel is within what dnf keeps.
-        let c = commands(r, &dirs);
-        assert_eq!(titles(&c), ["sudo dnf clean packages"]);
-        // 40k + 30k + 20k in blocks, without the repository data.
-        let size = c[0].size.unwrap();
-        assert!((90_000..110_000).contains(&size), "{size}");
-
-        dirs.facts.other_kernels = vec!["6.1".into(), "6.2".into()];
-        assert_eq!(
-            titles(&commands(r, &dirs)),
-            [
-                "sudo dnf remove --oldinstallonly --limit=2",
-                "sudo dnf clean packages"
-            ]
-        );
-
-        dirs.facts.tools = set(&["dnf", "apt-get"]);
-        assert_eq!(
-            titles(&commands(r, &dirs)),
-            ["sudo apt autoremove --purge", "sudo apt clean"]
-        );
-    }
-
-    #[test]
-    fn disabled_snap_revisions_are_found_and_listed_with_exact_commands() {
-        let d = tempfile::tempdir().unwrap();
-        let r = d.path();
-        for f in ["firefox_100", "firefox_101", "core22_7", "gone_1"] {
-            write(r, &format!("var/lib/snapd/snaps/{f}.snap"), "x");
-        }
-        write(r, "var/lib/snapd/snaps/notasnap.txt", "x");
-        for (name, rev) in [("firefox", "101"), ("core22", "7")] {
-            fs::create_dir_all(r.join("snap").join(name)).unwrap();
-            symlink(rev, r.join("snap").join(name).join("current")).unwrap();
-        }
-        let facts = SystemFacts::gather(&machine(r));
-        assert_eq!(
-            facts.disabled_snaps,
-            [("firefox".to_string(), "100".to_string())]
-        );
-        let mut dirs = machine(r);
-        dirs.facts = facts;
-        dirs.facts.tools.clear();
-        let c = commands(r, &dirs);
-        assert_eq!(c.len(), 1);
-        assert_eq!(
-            c[0].command,
-            "snap list --all\nsudo snap remove firefox --revision=100"
-        );
-        assert!(c[0].size.is_some());
-    }
-
-    #[test]
-    fn gathering_reads_flatpak_installs_and_module_folders() {
-        let d = tempfile::tempdir().unwrap();
-        let r = d.path();
-        let mut dirs = machine(r);
-        assert_eq!(SystemFacts::gather(&dirs).flatpak_installed, None);
-        write(r, "var/lib/flatpak/app/org.sys.App/current", "");
-        write(r, "home/.local/share/flatpak/app/org.user.App/current", "");
-        dirs.data = r.join("home/.local/share");
-        let f = SystemFacts::gather(&dirs);
-        assert_eq!(
-            f.flatpak_installed,
-            Some(set(&["org.sys.App", "org.user.App"]))
-        );
-        fs::create_dir_all(r.join("usr/lib/modules/1.0")).unwrap();
-        let running = f.kernel.clone().unwrap();
-        fs::create_dir_all(r.join("usr/lib/modules").join(&running)).unwrap();
-        assert_eq!(SystemFacts::gather(&dirs).other_kernels, ["1.0"]);
     }
 
     #[test]

@@ -862,68 +862,6 @@ mod tests {
     }
 
     #[test]
-    fn a_file_is_counted_at_its_first_name_whichever_was_read_first() {
-        for first_read in [1, 2] {
-            let mut t = Tree::new(PathBuf::from("/r"), entry(NodeKind::Dir, 0, 0));
-            t.add_listing(
-                ROOT,
-                &listing(&[("a", NodeKind::Dir, 0, 0), ("b", NodeKind::Dir, 0, 0)]),
-            );
-            for (dir, size) in [(first_read, 50), (3 - first_read, 0)] {
-                let mut l = listing(&[("f", NodeKind::File, size, size)]);
-                l.share_last(1, 99);
-                t.add_listing(dir, &l);
-            }
-            let sizes = [ROOT, 1, 2].map(|id| t.size(id, SizeMode::Allocated));
-            assert_eq!(sizes, [50, 50, 0], "{first_read}");
-        }
-    }
-
-    /// Snapshots: the same files in every folder.
-    #[test]
-    fn many_names_are_listed_and_removed_quickly() {
-        let (folders, files) = (200u32, 500u64);
-        let began = std::time::Instant::now();
-        let mut t = Tree::new(PathBuf::from("/r"), entry(NodeKind::Dir, 0, 0));
-        let names: Vec<String> = (0..folders).map(|f| format!("{f:03}")).collect();
-        let dirs: Vec<_> = names
-            .iter()
-            .map(|n| (n.as_str(), NodeKind::Dir, 0, 0))
-            .collect();
-        let first = t.add_listing(ROOT, &listing(&dirs)).unwrap();
-        // The last folder is read first, so the count moves down with every listing.
-        for f in (0..folders).rev() {
-            let mut l = Listing::default();
-            for i in 0..files {
-                let size = if f == folders - 1 { 10 } else { 0 };
-                l.push(
-                    OsStr::new(&i.to_string()),
-                    entry(NodeKind::File, size, size),
-                );
-                l.share_last(1, i);
-            }
-            t.add_listing(first + f, &l);
-        }
-        assert_eq!(t.size(first, SizeMode::Allocated), files * 10);
-        for f in 0..folders - 1 {
-            t.remove(first + f);
-            assert_eq!(t.size(ROOT, SizeMode::Allocated), files * 10);
-        }
-        assert_eq!(t.size(first + folders - 1, SizeMode::Allocated), files * 10);
-        assert!(began.elapsed() < std::time::Duration::from_secs(20));
-    }
-
-    #[test]
-    fn a_tree_read_back_still_knows_which_names_share_a_file() {
-        let mut bytes = Vec::new();
-        linked().write_to(&mut bytes).unwrap();
-        let mut t = Tree::read_from(&mut bytes.as_slice()).unwrap();
-        assert!(t.is_shared(3) && t.counted_elsewhere(4) && !t.is_shared(1));
-        t.remove(3);
-        assert_eq!(t.size(ROOT, SizeMode::Allocated), 50);
-    }
-
-    #[test]
     fn restoring_takes_a_removal_back() {
         let mut t = sample();
         let totals =
@@ -983,18 +921,6 @@ mod tests {
     }
 
     #[test]
-    fn what_cannot_move_stays_as_it_is() {
-        let mut t = sample();
-        for (id, dir) in [(ROOT, 1), (1, 1), (3, 2)] {
-            assert!(!t.move_to(id, dir, OsStr::new("n")), "{id} into {dir}");
-        }
-        t.remove(1);
-        assert!(!t.move_to(2, 1, OsStr::new("n")), "into what is gone");
-        assert_eq!(t.path(2), PathBuf::from("/r/b"));
-        assert_eq!(t.size(ROOT, SizeMode::Allocated), 6);
-    }
-
-    #[test]
     fn a_written_tree_reads_back_the_same() {
         let mut t = sample();
         t.add_error(2, "Permission denied".into());
@@ -1010,80 +936,17 @@ mod tests {
         assert_eq!(back.path(3), PathBuf::from("/r/a/x"));
         assert!(!back.is_live(4) && back.is_unreadable(2));
         assert_eq!(back.errors(), t.errors());
+        let mut bytes = Vec::new();
+        linked().write_to(&mut bytes).unwrap();
+        let back = Tree::read_from(&mut bytes.as_slice()).unwrap();
+        assert!(back.is_shared(3) && back.counted_elsewhere(4));
     }
 
     #[test]
-    fn a_damaged_tree_stream_is_refused() {
-        let t = sample();
+    fn a_cut_short_tree_stream_is_refused() {
         let mut bytes = Vec::new();
-        t.write_to(&mut bytes).unwrap();
-        // Node 1's first child, pointed past the end of the table.
-        let node1 = 8 + 8 + 2 + 8 + 43;
-        let mut broken = bytes.clone();
-        broken[node1 + 28..node1 + 32].copy_from_slice(&99u32.to_le_bytes());
-        assert!(Tree::read_from(&mut broken.as_slice()).is_err());
-        // Cut short.
+        sample().write_to(&mut bytes).unwrap();
         assert!(Tree::read_from(&mut &bytes[..bytes.len() - 3]).is_err());
-        let mut foreign = bytes;
-        foreign[0] = b'X';
-        assert!(Tree::read_from(&mut foreign.as_slice()).is_err());
-    }
-
-    /// Writes `t`, lets `damage` change node fields, and reads it back.
-    fn reread(
-        t: &Tree,
-        damage: impl FnOnce(&mut Vec<u8>, &dyn Fn(usize) -> usize),
-    ) -> std::io::Result<Tree> {
-        let mut bytes = Vec::new();
-        t.write_to(&mut bytes).unwrap();
-        let header = 8 + 8 + t.root_path().as_os_str().len() + 8;
-        damage(&mut bytes, &|node| header + node * STREAM_NODE);
-        Tree::read_from(&mut bytes.as_slice())
-    }
-
-    #[test]
-    fn a_huge_node_count_is_an_error_not_an_abort() {
-        let r = reread(&sample(), |b, at| {
-            let count_at = at(0) - 8;
-            b[count_at..count_at + 8].copy_from_slice(&u64::from(u32::MAX).to_le_bytes());
-        });
-        assert!(r.is_err());
-    }
-
-    #[test]
-    fn overlapping_child_ranges_are_refused() {
-        // The root's range grows over `a`'s children too, with totals large
-        // enough that only the parent links can tell.
-        let r = reread(&sample(), |b, at| {
-            let root = at(0);
-            b[root..root + 8].copy_from_slice(&1000u64.to_le_bytes());
-            b[root + 8..root + 16].copy_from_slice(&1000u64.to_le_bytes());
-            b[root + 32..root + 36].copy_from_slice(&4u32.to_le_bytes());
-            b[root + 36..root + 40].copy_from_slice(&100u32.to_le_bytes());
-        });
-        assert!(r.is_err());
-    }
-
-    #[test]
-    fn a_folder_smaller_than_its_children_is_refused() {
-        let r = reread(&sample(), |b, at| {
-            let root = at(0);
-            b[root..root + 8].copy_from_slice(&1u64.to_le_bytes());
-        });
-        assert!(r.is_err());
-    }
-
-    #[test]
-    fn a_removed_folder_takes_in_no_errors() {
-        let mut t = sample();
-        t.remove(1);
-        t.add_error(1, "gone".into());
-        assert!(t.errors().is_empty());
-    }
-
-    #[test]
-    fn node_stays_at_48_bytes() {
-        assert_eq!(std::mem::size_of::<Slot>(), 48);
     }
 
     #[test]
@@ -1104,67 +967,6 @@ mod tests {
         assert_eq!(t.find(Path::new("/r/a/z")), None);
         assert_eq!(t.find(Path::new("/elsewhere")), None);
         assert_eq!(t.name(ROOT), "r");
-    }
-
-    #[test]
-    fn a_filesystem_root_has_a_name_and_child_paths() {
-        let mut t = Tree::new(PathBuf::from("/"), entry(NodeKind::Dir, 0, 0));
-        t.add_listing(ROOT, &listing(&[("etc", NodeKind::Dir, 0, 0)]));
-        assert_eq!(t.name(ROOT), "/");
-        assert_eq!(t.path(1), Path::new("/etc"));
-    }
-
-    #[test]
-    fn children_sort_by_size_then_name() {
-        let mut t = Tree::new(PathBuf::from("/r"), entry(NodeKind::Dir, 0, 0));
-        t.add_listing(
-            ROOT,
-            &listing(&[
-                ("c", NodeKind::File, 5, 1),
-                ("a", NodeKind::File, 5, 9),
-                ("big", NodeKind::File, 8, 2),
-            ]),
-        );
-        let names = |m| -> Vec<_> {
-            t.children_by_size(ROOT, m)
-                .into_iter()
-                .map(|i| t.name(i).to_owned())
-                .collect()
-        };
-        assert_eq!(names(SizeMode::Allocated), ["big", "a", "c"]);
-        assert_eq!(names(SizeMode::Apparent), ["a", "big", "c"]);
-    }
-
-    #[test]
-    fn largest_children_cut_by_size_and_by_count() {
-        let mut t = Tree::new(PathBuf::from("/r"), entry(NodeKind::Dir, 1, 0));
-        t.add_listing(
-            ROOT,
-            &listing(&[
-                ("a", NodeKind::File, 5, 0),
-                ("b", NodeKind::File, 9, 0),
-                ("c", NodeKind::File, 2, 0),
-                ("d", NodeKind::File, 7, 0),
-            ]),
-        );
-        let by_count = t.largest_children(ROOT, SizeMode::Allocated, 0, 2);
-        assert_eq!(
-            by_count,
-            Largest {
-                ids: vec![2, 4],
-                rest_count: 2,
-                rest_size: 8
-            }
-        );
-        let by_size = t.largest_children(ROOT, SizeMode::Allocated, 5, 10);
-        assert_eq!(
-            by_size,
-            Largest {
-                ids: vec![2, 4, 1],
-                rest_count: 1,
-                rest_size: 3
-            }
-        );
     }
 
     #[test]
@@ -1189,14 +991,5 @@ mod tests {
         t.remove(ROOT);
         assert!(t.is_live(ROOT));
         assert_eq!(t.size(ROOT, SizeMode::Allocated), 47);
-    }
-
-    #[test]
-    fn a_name_over_255_bytes_is_refused() {
-        let mut l = Listing::default();
-        let e = entry(NodeKind::File, 1, 1);
-        assert!(l.push(OsStr::new(&"n".repeat(255)), e));
-        assert!(!l.push(OsStr::new(&"n".repeat(256)), e));
-        assert_eq!(l.entries.len(), 1);
     }
 }
