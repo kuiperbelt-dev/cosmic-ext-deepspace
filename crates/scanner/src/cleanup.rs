@@ -726,7 +726,7 @@ mod tests {
         let mtime = NOW - 100 * DAY;
         assert_eq!(age_checked(&tree, &dirs, old), Some(mtime));
         let seen = file_seen(&tree, old).unwrap();
-        assert_eq!((seen.size, u64::from(seen.mtime)), (1, mtime));
+        assert_eq!((seen.size, seen.mtime), (1, mtime));
         let mut got: Vec<_> = cleanup(&tree, &dirs, NOW)
             .iter()
             .map(|i| tree.path(i.id).strip_prefix(h).unwrap().to_path_buf())
