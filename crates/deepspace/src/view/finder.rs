@@ -489,7 +489,7 @@ fn commands(list: &[scanner::CleanupCommand]) -> Element<'_, Message> {
         column::with_capacity(2)
             .push(text::title4("Commands"))
             .push(text::caption(
-                "These are not run by this app. Copy one and run it in a terminal.",
+                "Deepspace does not run these. Copy one, paste it into Terminal and press Enter.",
             )),
     );
     for c in list {

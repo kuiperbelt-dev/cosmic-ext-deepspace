@@ -100,11 +100,11 @@ impl Walk {
         let md = std::fs::symlink_metadata(&root)?;
         let mounts = MountTable::from_proc()?;
         if md.is_dir() {
-            if let Some(fs) = mounts.fstype_at(&root).filter(|fs| is_pseudo_fs(fs)) {
+            if mounts.fstype_at(&root).is_some_and(is_pseudo_fs) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     format!(
-                        "{} is a kernel filesystem ({fs}), not disk space",
+                        "{} is made by the system while it runs and takes no space",
                         root.display()
                     ),
                 ));

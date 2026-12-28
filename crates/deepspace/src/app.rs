@@ -414,7 +414,15 @@ impl App {
                     std::io::ErrorKind::NotFound => {
                         format!("This folder no longer exists: {}", path.display())
                     }
-                    _ => format!("Can't scan {}: {e}", path.display()),
+                    // The scanner's own sentence about this folder.
+                    std::io::ErrorKind::InvalidInput => e.to_string(),
+                    std::io::ErrorKind::PermissionDenied => {
+                        format!("You don't have permission to scan {}.", path.display())
+                    }
+                    kind => {
+                        say!("{} scan failed: {kind}", clock());
+                        format!("Can't scan {}.", path.display())
+                    }
                 });
                 // The start page still needs its disks.
                 match self.walk {
@@ -800,7 +808,10 @@ impl App {
                 self.guard = None;
                 self.review = Some(Review::new(items, &self.home, &mounts));
             }
-            Err(e) => self.note = Some(format!("Could not read the list of mounted disks: {e}")),
+            Err(e) => {
+                say!("{} list of mounted disks: {e}", clock());
+                self.note = Some("The disks could not be listed.".into());
+            }
         }
     }
 
@@ -1343,7 +1354,10 @@ impl App {
                             crate::dupes::remove_guarded(targets, &guard, crate::admin::remove)
                         })
                         .await
-                        .unwrap_or_else(|e| (Vec::new(), Some(e.to_string())))
+                        .unwrap_or_else(|e| {
+                            say!("{} administrator removal: {e}", clock());
+                            (Vec::new(), Some("Not deleted.".into()))
+                        })
                     },
                     |r| cosmic::Action::App(Message::AdminRemoved(r)),
                 );
@@ -1396,7 +1410,10 @@ impl App {
                                 .map(|(tree, took)| (Arc::new(Walk::finished(tree, took)), root))
                         })
                         .await
-                        .unwrap_or_else(|e| Err(e.to_string()))
+                        .unwrap_or_else(|e| {
+                            say!("{} administrator scan: {e}", clock());
+                            Err("The folder could not be read as administrator.".into())
+                        })
                     },
                     move |r| cosmic::Action::App(Message::AdminScanned(scan_id, r)),
                 );

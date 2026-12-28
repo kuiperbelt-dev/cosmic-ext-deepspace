@@ -100,13 +100,13 @@ with that count and size, and deletes only what it counted: what you throw away 
 | Group | What it lists |
 |---|---|
 | Trash | Your Trash folder, and your trash folder at the top of the scanned disk |
-| Package caches | `~/.cargo/registry`, `~/.npm/_cacache`, `~/.gradle/caches`, `~/.cache/pip`, `~/.cache/uv`, `~/go/pkg/mod` |
-| App caches | Each file or folder directly in `~/.cache` and in `~/.var/app/<app>/cache` |
-| Editor and browser caches | Cache folders of VS Code, Code - OSS, Code Insiders, VSCodium, Cursor, Chrome, Chromium, Brave, Edge, Slack, Discord and Signal |
-| Flatpak leftovers | The whole `~/.var/app/<app>` folder of an app that is no longer installed, including its settings and saved data |
+| Downloaded packages | `~/.cargo/registry`, `~/.npm/_cacache`, `~/.gradle/caches`, `~/.cache/pip`, `~/.cache/uv`, `~/go/pkg/mod` |
+| Temporary files of apps | Each file or folder directly in `~/.cache` and in `~/.var/app/<app>/cache` |
+| Temporary files of editors and browsers | Cache folders of VS Code, Code - OSS, Code Insiders, VSCodium, Cursor, Chrome, Chromium, Brave, Edge, Slack, Discord and Signal |
+| Data of removed apps | The whole `~/.var/app/<app>` folder of an app that is no longer installed, including its settings and saved data |
 | Old downloads | Files and folders directly in your Downloads folder with nothing changed in them for 90 days |
 | Build folders | `target` next to `Cargo.toml`, `node_modules` next to `package.json`, Python `.venv` or `venv`, CMake `build`, and folders marked with `CACHEDIR.TAG` |
-| System caches | Downloaded `.deb` files in `/var/cache/apt/archives`, `/var/cache/dnf`, crash dumps in `/var/lib/systemd/coredump`, and items in `/var/tmp` unchanged for 30 days |
+| Temporary system files | Downloaded `.deb` files in `/var/cache/apt/archives`, `/var/cache/dnf`, crash dumps in `/var/lib/systemd/coredump`, and items in `/var/tmp` unchanged for 30 days |
 
 Things to check before you remove them:
 
@@ -131,7 +131,7 @@ system:
 | `podman system prune` | Stopped containers, unused pods and dangling images |
 | `sudo journalctl --vacuum-time=4weeks` | Logs older than four weeks |
 | `sudo apt autoremove --purge` | Old kernels and other packages apt no longer needs |
-| `sudo snap remove <name> --revision=<n>` | Old Snap revisions |
+| `sudo snap remove <name> --revision=<n>` | Old versions of Snap apps |
 | `sudo apt clean` | Package files apt keeps after installing |
 
 ## Largest files, old files and search
@@ -329,7 +329,7 @@ administrator**.
 **"… in use that this scan can't see."** The disk holds more than the scan found: unreadable folders,
 filesystem data, snapshots, or deleted files a program still has open.
 
-**"… is a kernel filesystem (…), not disk space."** Folders such as `/proc` and `/sys` are not scanned.
+**"… is made by the system while it runs and takes no space."** Folders such as `/proc` and `/sys` are not scanned.
 
 **"it changed since the scan; scan again"** or **"it changed since it was chosen."** The item is no longer what
 you saw. Scan again, look at it, and select it again.
@@ -337,7 +337,7 @@ you saw. Scan again, look at it, and select it again.
 **"something in it changed since the scan; scan again."** A download or temporary file has newer content than
 the scan saw. Scan again and look before selecting it.
 
-**"it can't move to the Trash from this volume."** Choose **Delete permanently**.
+**"there is no Trash on this disk."** Choose **Delete permanently**.
 
 **"Permission denied" for something in `/var/tmp`.** It belongs to another user. Use **Delete … as
 administrator…** at the end of the review.

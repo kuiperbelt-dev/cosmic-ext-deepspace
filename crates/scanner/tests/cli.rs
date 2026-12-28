@@ -74,7 +74,7 @@ fn pseudo_root_is_refused() {
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8(out.stderr)
         .unwrap()
-        .contains("kernel filesystem"));
+        .contains("made by the system while it runs"));
 }
 
 #[test]

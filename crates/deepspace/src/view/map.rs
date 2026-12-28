@@ -264,7 +264,7 @@ pub(crate) fn chart_switch(app: &App) -> Element<'_, Message> {
     row::with_capacity(2)
         .spacing(sp.space_xxxs)
         .push(one(ChartKind::Sunburst, "media-optical-symbolic", "Rings"))
-        .push(one(ChartKind::Treemap, "view-grid-symbolic", "Treemap"))
+        .push(one(ChartKind::Treemap, "view-grid-symbolic", "Blocks"))
         .into()
 }
 
@@ -302,7 +302,7 @@ pub(crate) fn unseen(app: &App) -> Option<Element<'_, Message>> {
         .map(|e| e.1);
     let says = match (hidden, unread, app.as_admin) {
         (Some(h), _, true) => format!(
-            "{} in use is filesystem data, snapshots or files still held open.",
+            "{} more is used by the system itself, by snapshots or by files that are still open.",
             format_size(h)
         ),
         (Some(h), _, false) => format!("{} in use that this scan can't see.", format_size(h)),
