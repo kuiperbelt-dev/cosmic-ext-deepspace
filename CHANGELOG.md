@@ -1,6 +1,6 @@
 # Deepspace changelog
 
-## 0.1.5 (not released yet)
+## 0.1.5 (2026-12-27)
 
 - Messages in plain words.
 - New icon color, and a new app ID. A dock pin and a choice to open folders with Deepspace keep working.
