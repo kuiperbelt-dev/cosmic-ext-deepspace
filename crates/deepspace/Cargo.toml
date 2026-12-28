@@ -34,7 +34,3 @@ crc32fast = "1"
 [dev-dependencies]
 cosmic-ext-parts = { path = "../../vendor/cosmic-ext-parts", features = ["screen"] }
 tempfile = "3"
-# Two ends of a socket stand in for the session bus.
-zbus = { version = "5", default-features = false, features = ["tokio", "p2p"] }
-tokio = { version = "1", features = ["net"] }
-proptest = "1"

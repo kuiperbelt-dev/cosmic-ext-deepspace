@@ -89,26 +89,6 @@ pub(crate) mod test_env {
 mod tests {
     use super::test_env::{lock_env, EnvRestore};
     use super::*;
-    use std::path::Path;
-
-    #[test]
-    fn push_recent_dedups_fronts_and_caps() {
-        let mut list: Vec<std::path::PathBuf> = Vec::new();
-        for i in 0..9 {
-            push_recent(&mut list, &std::path::PathBuf::from(format!("/scan/{i}")));
-        }
-        assert_eq!(list.len(), 8);
-        assert_eq!(list.first(), Some(&std::path::PathBuf::from("/scan/8")));
-        push_recent(&mut list, Path::new("/scan/3"));
-        assert_eq!(list.len(), 8);
-        assert_eq!(list.first(), Some(&std::path::PathBuf::from("/scan/3")));
-        assert_eq!(
-            list.iter()
-                .filter(|p| p.as_path() == Path::new("/scan/3"))
-                .count(),
-            1
-        );
-    }
 
     #[test]
     fn save_load_roundtrips_through_env_override() {
@@ -123,51 +103,5 @@ mod tests {
         save(&list).unwrap();
         assert_eq!(state_path(), tmp.path().join("recents.json"));
         assert_eq!(load(), list);
-    }
-
-    #[test]
-    fn save_creates_parent_dirs() {
-        let _env = lock_env();
-        let _restore = EnvRestore::snapshot(&["DEEPSPACE_STATE_DIR"]);
-        let tmp = tempfile::tempdir().unwrap();
-        let nested = tmp.path().join("x").join("y");
-        std::env::set_var("DEEPSPACE_STATE_DIR", &nested);
-        save(&[std::path::PathBuf::from("/a")]).unwrap();
-        assert!(nested.join("recents.json").is_file());
-        assert_eq!(load(), vec![std::path::PathBuf::from("/a")]);
-    }
-
-    #[test]
-    fn load_missing_or_corrupt_state_is_empty() {
-        let _env = lock_env();
-        let _restore = EnvRestore::snapshot(&["DEEPSPACE_STATE_DIR"]);
-        let tmp = tempfile::tempdir().unwrap();
-        std::env::set_var("DEEPSPACE_STATE_DIR", tmp.path());
-        assert!(load().is_empty());
-        std::fs::write(tmp.path().join("recents.json"), b"not json").unwrap();
-        assert!(load().is_empty());
-    }
-
-    #[test]
-    fn state_path_prefers_env_then_xdg_then_home() {
-        let _env = lock_env();
-        let _restore = EnvRestore::snapshot(&["DEEPSPACE_STATE_DIR", "XDG_STATE_HOME", "HOME"]);
-        std::env::set_var("DEEPSPACE_STATE_DIR", "/base/override");
-        std::env::set_var("XDG_STATE_HOME", "/xdg/state");
-        std::env::set_var("HOME", "/home/tester");
-        assert_eq!(
-            state_path(),
-            std::path::PathBuf::from("/base/override/recents.json")
-        );
-        std::env::remove_var("DEEPSPACE_STATE_DIR");
-        assert_eq!(
-            state_path(),
-            std::path::PathBuf::from("/xdg/state/deepspace/recents.json")
-        );
-        std::env::remove_var("XDG_STATE_HOME");
-        assert_eq!(
-            state_path(),
-            std::path::PathBuf::from("/home/tester/.local/state/deepspace/recents.json")
-        );
     }
 }

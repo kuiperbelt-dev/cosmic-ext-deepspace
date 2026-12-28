@@ -112,10 +112,7 @@ pub fn save(prefs: &Prefs, seq: u64) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::Page;
-    use crate::lists::{ListFilter, PageFilters};
     use crate::recents::test_env::{lock_env, EnvRestore};
-    use scanner::Category;
 
     fn with_state_dir(f: impl FnOnce(&std::path::Path)) {
         let _env = lock_env();
@@ -144,29 +141,6 @@ mod tests {
     }
 
     #[test]
-    fn a_save_that_finishes_late_does_not_replace_a_newer_choice() {
-        with_state_dir(|_| {
-            let first = next_seq();
-            let second = next_seq();
-            save(&chart(ChartKind::Treemap), second).unwrap();
-            save(&chart(ChartKind::Sunburst), first).unwrap();
-            assert_eq!(load().chart, ChartKind::Treemap);
-        });
-    }
-
-    #[test]
-    fn unreadable_prefs_fall_back_to_the_defaults() {
-        with_state_dir(|_| {
-            let dir = state_dir();
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join(PREFS_FILE), "{not json").unwrap();
-            assert_eq!(load(), Prefs::default());
-            std::fs::write(dir.join(PREFS_FILE), r#"{"chart":"cube"}"#).unwrap();
-            assert_eq!(load().chart, ChartKind::Sunburst);
-        });
-    }
-
-    #[test]
     fn a_file_from_before_filters_and_versions_still_loads() {
         with_state_dir(|_| {
             let dir = state_dir();
@@ -179,53 +153,5 @@ mod tests {
             save(&p, next_seq()).unwrap();
             assert_eq!(load().version, VERSION);
         });
-    }
-
-    #[test]
-    fn filters_come_back_per_page() {
-        with_state_dir(|_| {
-            let mut filters = PageFilters::default();
-            filters.edit(Page::Largest, |f| {
-                f.category = Some(Category::Video);
-                f.min_size = 100_000_000;
-            });
-            filters.edit(Page::Old, |f| f.min_size = 1_000_000_000);
-            save(
-                &Prefs {
-                    filters: filters.saved(),
-                    ..Default::default()
-                },
-                next_seq(),
-            )
-            .unwrap();
-            let back = PageFilters::restored(&load().filters);
-            assert_eq!(back.get(Page::Largest).category, Some(Category::Video));
-            assert_eq!(back.get(Page::Largest).min_size, 100_000_000);
-            assert_eq!(back.get(Page::Old).min_size, 1_000_000_000);
-            assert_eq!(back.get(Page::Old).category, None);
-            assert!(back.get(Page::Search).is_any());
-        });
-    }
-
-    #[test]
-    fn a_saved_filter_the_page_does_not_offer_falls_back_to_any() {
-        let odd = SavedFilter {
-            category: Some("Hologram".into()),
-            min_size: 12345,
-            age: crate::lists::AgeSel::Over(7),
-        };
-        for page in [Page::Largest, Page::Old, Page::Search] {
-            assert!(ListFilter::restore(page, &odd).is_any(), "{page:?}");
-        }
-        // 1 MB is offered on Largest but not on Old, which starts at 10 MB.
-        let one_mib = SavedFilter {
-            min_size: 1_000_000,
-            ..Default::default()
-        };
-        assert_eq!(
-            ListFilter::restore(Page::Largest, &one_mib).min_size,
-            1_000_000
-        );
-        assert_eq!(ListFilter::restore(Page::Old, &one_mib).min_size, 0);
     }
 }

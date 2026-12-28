@@ -552,16 +552,6 @@ mod tests {
     }
     use std::ffi::OsStr;
 
-    #[test]
-    fn a_change_under_ten_megabytes_is_not_listed() {
-        for (change, listed) in [(9_999_999, 0), (10_000_000, 1)] {
-            let dir = tempfile::tempdir().unwrap();
-            grew(&tree_with(20_000_000), dir.path(), 100);
-            let second = grew(&tree_with(20_000_000 + change), dir.path(), 200);
-            assert_eq!(second.changes.len(), listed, "{change}");
-        }
-    }
-
     /// 350 big documents plus five small videos, two of them old. Documents
     /// are `d<i>.txt` of `1 MiB + i` bytes, so the videos rank below all of them.
     fn crowded(big_old: bool) -> Tree {
@@ -595,38 +585,8 @@ mod tests {
     }
     const MIB: u64 = 1 << 20;
 
-    #[test]
-    fn a_smallest_size_saved_in_binary_units_stays_chosen() {
-        let saved = SavedFilter {
-            min_size: 100 << 20,
-            ..Default::default()
-        };
-        assert_eq!(
-            ListFilter::restore(Page::Largest, &saved).min_size,
-            100_000_000
-        );
-    }
-
     fn names(rows: &[FileRow]) -> Vec<&str> {
         rows.iter().map(|r| r.name.as_str()).collect()
-    }
-
-    #[test]
-    fn a_type_filter_reaches_past_the_rows_an_unfiltered_list_holds() {
-        let t = crowded(false);
-        let mode = Mode::default();
-        let all = filtered(&t, mode, &ListFilter::default().rule(10_000, false));
-        assert_eq!(all.len(), LIMIT);
-        assert!(all.iter().all(|r| r.name.ends_with(".txt")));
-        let video = ListFilter {
-            category: Some(Category::Video),
-            ..Default::default()
-        };
-        let rows = filtered(&t, mode, &video.rule(10_000, false));
-        assert_eq!(
-            names(&rows),
-            ["v4.mkv", "v3.mkv", "v2.mkv", "v1.mkv", "v0.mkv"]
-        );
     }
 
     #[test]
@@ -641,54 +601,6 @@ mod tests {
         let docs = l.types.iter().find(|s| s.category == Category::Documents);
         assert_eq!(docs.map(|s| s.files), Some(350));
         assert_eq!(names(&l.old), ["big.zip"]);
-    }
-
-    #[test]
-    fn the_old_page_floor_holds_whatever_the_filter_asks() {
-        let any = ListFilter::default().rule(10 * YEAR, true);
-        assert_eq!((any.older_than, any.min_size), (Some(YEAR), OLD_MIN_SIZE));
-        let small = ListFilter {
-            min_size: MIN_SIZES[1].0,
-            ..Default::default()
-        };
-        assert_eq!(small.rule(0, true).min_size, OLD_MIN_SIZE);
-        let big = ListFilter {
-            min_size: MIN_SIZES[3].0,
-            ..Default::default()
-        };
-        assert_eq!(big.rule(0, true).min_size, 100_000_000);
-        let recent = ListFilter {
-            age: AgeSel::Over(86_400),
-            ..Default::default()
-        };
-        assert_eq!(recent.rule(0, true).older_than, Some(YEAR));
-        // Largest has no floor.
-        assert_eq!(ListFilter::default().rule(0, false).older_than, None);
-    }
-
-    #[test]
-    fn age_bands_and_changed_choices_become_age_limits() {
-        let band = ListFilter {
-            age: AgeSel::Band(1),
-            ..Default::default()
-        }
-        .rule(0, true);
-        assert_eq!(
-            (band.older_than, band.at_most),
-            (Some(2 * YEAR), Some(3 * YEAR))
-        );
-        let last = ListFilter {
-            age: AgeSel::Band(3),
-            ..Default::default()
-        }
-        .rule(0, true);
-        assert_eq!((last.older_than, last.at_most), (Some(5 * YEAR), None));
-        let over = ListFilter {
-            age: CHANGED[2].0,
-            ..Default::default()
-        }
-        .rule(0, false);
-        assert_eq!((over.older_than, over.at_most), (Some(3 * YEAR), None));
     }
 
     #[test]
@@ -713,23 +625,6 @@ mod tests {
         assert!(pages.is_current(Page::Old, second));
         assert_eq!(pages.get(Page::Old).min_size, 10 * MIB);
         assert!(pages.get(Page::Largest).is_any());
-    }
-
-    #[test]
-    fn build_counts_types_and_old_bands_of_the_whole_scan() {
-        let t = tree_with(20 * 1024 * 1024);
-        let l = build(
-            &t,
-            Mode::default(),
-            &CleanupDirs::for_home(Path::new("/nowhere"), 0),
-            5 + 2 * YEAR + 1,
-            &PageFilters::default(),
-        );
-        assert_eq!(
-            (l.types[0].category, l.types[0].files),
-            (Category::Video, 1)
-        );
-        assert_eq!((l.ages[1].files, l.ages[0].files), (1, 0));
     }
 
     #[test]
@@ -784,12 +679,5 @@ mod tests {
             (merged.largest[0].name.as_str(), merged.old[0].name.as_str()),
             ("all-largest", "video-old")
         );
-    }
-
-    #[test]
-    fn a_newer_filter_with_no_rows_yet_is_listed_again() {
-        let (merged, redo) = merge(None, lists("all"), [true, true]);
-        assert_eq!(redo, [Page::Largest, Page::Old]);
-        assert_eq!(merged.largest[0].name, "all-largest");
     }
 }

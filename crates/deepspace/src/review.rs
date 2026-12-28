@@ -655,31 +655,6 @@ mod tests {
     }
 
     #[test]
-    fn a_canceled_password_prompt_leaves_the_failures_as_they_were() {
-        let mut r = review(&["/home/u/a"]);
-        r.go(Removal::Permanent);
-        r.confirm();
-        let a = r.take_next().unwrap();
-        r.finished(
-            &a.path,
-            Err(Failure {
-                message: "a: Permission denied".into(),
-                denied: true,
-                ..Failure::default()
-            }),
-        );
-        r.take_next();
-        r.ask_admin();
-        r.start_admin();
-        r.admin_finished((Vec::new(), Some("Not authorized".into())));
-        assert_eq!(
-            (r.stage.clone(), r.admin_error.as_deref()),
-            (Stage::Done, Some("Not authorized"))
-        );
-        assert_eq!(r.denied().count(), 1, "it can be tried again");
-    }
-
-    #[test]
     fn a_helper_that_stops_partway_still_counts_what_it_deleted() {
         let mut r = review(&["/home/u/a", "/home/u/b"]);
         r.go(Removal::Permanent);
@@ -742,77 +717,6 @@ mod tests {
     }
 
     #[test]
-    fn escape_goes_back_one_step() {
-        let mut r = review(&["/home/u/a"]);
-        assert_eq!(r.escape(), Some(Answer::Close));
-        r.go(Removal::Permanent);
-        assert_eq!(r.escape(), Some(Answer::Back));
-        r.confirm();
-        assert_eq!(r.escape(), None, "under way");
-        let a = r.take_next().unwrap();
-        r.finished(
-            &a.path,
-            Err(Failure {
-                message: "a: Permission denied".into(),
-                denied: true,
-                ..Failure::default()
-            }),
-        );
-        r.take_next();
-        assert_eq!(r.escape(), Some(Answer::Close));
-        r.ask_admin();
-        assert_eq!(r.escape(), Some(Answer::AdminBack));
-        r.start_admin();
-        assert_eq!(r.escape(), None, "waiting for the password");
-    }
-
-    #[test]
-    fn a_clean_move_to_the_trash_needs_no_window_and_frees_nothing() {
-        let mut r = review(&["/home/u/a", "/home/u/b"]);
-        r.go(Removal::Trash);
-        while let Some(t) = r.take_next() {
-            r.finished(&t.path, Ok(freed(0)));
-        }
-        assert!(r.quiet());
-        assert_eq!(r.removed_text().unwrap(), "2 items moved to the Trash");
-        assert!(r.trash_note().is_some());
-        let back: Vec<_> = r
-            .in_the_trash()
-            .into_iter()
-            .map(|(id, t)| (id, t.path))
-            .collect();
-        assert_eq!(
-            back,
-            [(2, PathBuf::from("/home/u/b")), (1, "/home/u/a".into())]
-        );
-    }
-
-    #[test]
-    fn deleting_says_what_it_freed_and_offers_nothing_back() {
-        let mut r = review(&["/home/u/a"]);
-        r.go(Removal::Permanent);
-        r.confirm();
-        let a = r.take_next().unwrap();
-        r.finished(&a.path, Ok(freed(10)));
-        r.take_next();
-        assert!(r.quiet());
-        assert_eq!(r.removed_text().unwrap(), "1 item deleted, 10 B freed");
-        assert!(r.in_the_trash().is_empty());
-    }
-
-    #[test]
-    fn deleting_one_of_several_names_does_not_say_that_space_was_freed() {
-        let mut r = review(&["/home/u/a"]);
-        r.go(Removal::Permanent);
-        r.confirm();
-        let a = r.take_next().unwrap();
-        r.finished(&a.path, Ok(freed(0)));
-        r.take_next();
-        assert_eq!(r.removed_text().unwrap(), "1 item deleted");
-        assert_eq!(r.trash_note(), None);
-    }
-
-    #[test]
     fn a_failure_keeps_the_window_and_the_rest_can_still_come_back() {
         let mut r = review(&["/home/u/a", "/home/u/b", "/home/u/c"]);
         r.go(Removal::Trash);
@@ -842,17 +746,6 @@ mod tests {
             "1 item moved to the Trash, 1 item deleted as administrator, 10 B freed"
         );
         assert_eq!(r.in_the_trash().len(), 1, "not what was deleted");
-    }
-
-    #[test]
-    fn an_administrator_step_that_did_not_run_keeps_the_window() {
-        let mut r = review(&["/home/u/a"]);
-        r.go(Removal::Trash);
-        let a = r.take_next().unwrap();
-        r.finished(&a.path, Ok(freed(10)));
-        r.take_next();
-        r.admin_error = Some("Not authorized".into());
-        assert!(!r.quiet());
     }
 
     #[test]

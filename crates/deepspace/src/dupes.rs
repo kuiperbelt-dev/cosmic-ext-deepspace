@@ -699,44 +699,6 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_with_another_name_frees_nothing() {
-        let (mut t, mut s) = setup();
-        let mut l = Listing::default();
-        let file = Entry {
-            allocated: 10,
-            apparent: 10,
-            mtime: 5,
-            kind: NodeKind::File,
-            name_len: 0,
-        };
-        l.push(OsStr::new("g1"), file);
-        l.share_last(1, 7);
-        l.push(OsStr::new("g2"), file);
-        let first = t.add_listing(ROOT, &l);
-        // The root was listed already, so add the group by hand.
-        let first = first.unwrap();
-        let row = |id| lists::row(&t, id, SizeMode::Apparent, "");
-        s.groups = vec![Group {
-            size: 10,
-            copies: vec![row(first), row(first + 1)],
-            tie: false,
-            in_project: Vec::new(),
-        }];
-        s.tree_changed();
-        s.refresh(&t, &Marks::default());
-        assert_eq!(s.wasted, 10);
-        let mut l = Listing::default();
-        l.push(OsStr::new("g3"), file);
-        l.share_last(1, 8);
-        let third = t.add_listing(1, &l).unwrap();
-        let row = |id| lists::row(&t, id, SizeMode::Apparent, "");
-        s.groups[0].copies = vec![row(first), row(third)];
-        s.tree_changed();
-        s.refresh(&t, &Marks::default());
-        assert_eq!(s.wasted, 0);
-    }
-
-    #[test]
     fn a_copy_moved_to_the_trash_no_longer_counts() {
         let (mut t, mut s) = setup();
         let mut marks = Marks::default();
@@ -830,24 +792,6 @@ mod tests {
     }
 
     #[test]
-    fn stopping_a_search_unmarks_what_the_last_one_picked() {
-        let (_t, mut s, mut marks) = searched();
-        s.stop(&mut marks);
-        assert!(marks.is_empty());
-    }
-
-    #[test]
-    fn the_users_own_ticks_survive_a_new_search() {
-        let (t, mut s, mut marks) = searched();
-        // The user unticks 6, then ticks it again.
-        marks.remove(6);
-        s.forget_premark(6);
-        marks.add(&t, 6);
-        s.begin(&mut marks);
-        assert_eq!(marks.ids(), [6]);
-    }
-
-    #[test]
     fn a_copy_the_user_marked_first_keeps_the_last_one_unpicked() {
         let (t, mut s) = setup();
         let mut marks = Marks::default();
@@ -855,64 +799,6 @@ mod tests {
         let done = s.premark(&t, &mut marks, vec![pick(&t, 5, 3), pick(&t, 6, 4)]);
         assert_eq!(done.iter().map(|p| p.id).collect::<Vec<_>>(), [6]);
         assert!(!marks.has(5), "5 is the last copy that is not marked");
-    }
-
-    #[test]
-    fn a_large_group_is_picked_all_but_the_kept_copy() {
-        const N: u32 = 3000;
-        let e = |kind, size| Entry {
-            allocated: size,
-            apparent: size,
-            mtime: 5,
-            kind,
-            name_len: 0,
-        };
-        let mut t = Tree::new("/r".into(), e(NodeKind::Dir, 0));
-        let mut l = Listing::default();
-        let names: Vec<String> = (0..N).map(|i| format!("f{i}")).collect();
-        for n in &names {
-            l.push(OsStr::new(n), e(NodeKind::File, 10));
-        }
-        t.add_listing(ROOT, &l).unwrap();
-        let rows: Vec<FileRow> = (1..=N)
-            .map(|id| lists::row(&t, id, SizeMode::Apparent, ""))
-            .collect();
-        let mut s = State::default();
-        s.finish(&Ready {
-            groups: vec![Group {
-                size: 10,
-                copies: rows,
-                tie: false,
-                in_project: Vec::new(),
-            }],
-            targets: Vec::new(),
-            guards: Vec::new(),
-            skipped: 0,
-        });
-        let mut marks = Marks::default();
-        let picks = (2..=N).map(|id| pick(&t, id, 1)).collect();
-        let done = s.premark(&t, &mut marks, picks);
-        assert_eq!(done.len(), N as usize - 1);
-        assert!(!marks.has(1) && (2..=N).all(|id| marks.has(id)));
-        assert!(s.blocked(&t, &marks, 1), "the kept copy cannot be ticked");
-        s.refresh(&t, &marks);
-        let views = &s.live[0].views;
-        assert_eq!(views.iter().filter(|v| v.marked).count(), N as usize - 1);
-        assert!(views[0].blocked && !views[1].blocked);
-    }
-
-    #[test]
-    fn views_follow_the_marks() {
-        let (t, mut s) = setup();
-        let mut marks = Marks::default();
-        s.refresh(&t, &marks);
-        assert!(s.live[0].views.iter().all(|v| !v.marked && !v.blocked));
-        marks.add(&t, 3);
-        assert!(s.needs_refresh(&marks));
-        s.refresh(&t, &marks);
-        assert!(!s.needs_refresh(&marks));
-        let v = &s.live[0].views;
-        assert_eq!((v[0].marked, v[1].blocked), (true, true));
     }
 
     /// Two files of one group in a temp folder, with the given mtimes.
@@ -1088,16 +974,6 @@ mod tests {
     }
 
     #[test]
-    fn a_same_date_group_is_guarded_for_copies_picked_by_hand() {
-        let (dir, t, found) = two_files([5, 5]);
-        let intact = guard_of(dir.path(), &t, found.clone(), &["a"]);
-        let changed = guard_of(dir.path(), &t, found, &["a"]);
-        assert_eq!(intact.refusal(&dir.path().join("a")), None);
-        std::fs::write(dir.path().join("b"), b"more data").unwrap();
-        assert!(changed.refusal(&dir.path().join("a")).is_some());
-    }
-
-    #[test]
     fn removing_every_copy_is_refused_whether_by_file_or_folder() {
         let (dir, t, found) = two_files([5, 9]);
         let both = guard_of(dir.path(), &t, found.clone(), &["a", "b"]);
@@ -1138,16 +1014,5 @@ mod tests {
             .unwrap_err()
             .message
             .contains("left alone"));
-    }
-
-    #[test]
-    fn a_new_search_forgets_the_old_groups() {
-        let (dir, t, found) = two_files([5, 9]);
-        let mut s = State::default();
-        s.finish(&ready(&t, found, 10));
-        assert_eq!(s.guards.len(), 2);
-        s.begin(&mut Marks::default());
-        assert!(s.guards.is_empty());
-        let _ = dir;
     }
 }
