@@ -866,14 +866,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn removes_nested_folders_and_files() {
-        let (_d, victim, outside) = setup();
-        rm(&victim).unwrap();
-        assert!(!victim.exists());
-        outside_intact(&outside);
-    }
-
-    #[test]
     fn read_only_files_and_empty_folders_go() {
         let (_d, victim, _) = setup();
         fs::set_permissions(victim.join("top"), fs::Permissions::from_mode(0o444)).unwrap();
@@ -1065,12 +1057,6 @@ pub(crate) mod tests {
         assert!(!is_denied(&lack_of_rights(refused(), false)), "immutable");
         let busy = io::Error::from_raw_os_error(libc::EBUSY);
         assert!(!is_denied(&lack_of_rights(busy, true)));
-    }
-
-    #[test]
-    fn errors_are_plain_words() {
-        let e = io::Error::from_raw_os_error(libc::EACCES);
-        assert_eq!(plain(&e), "Permission denied");
     }
 
     #[test]

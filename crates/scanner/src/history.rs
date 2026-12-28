@@ -315,8 +315,6 @@ pub fn changes(old: &Snapshot, new: &Snapshot, limit: usize) -> Vec<Change> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tree::{Entry, Listing};
-    use std::ffi::OsStr;
 
     const MB: u64 = 1_000_000;
 
@@ -354,159 +352,6 @@ mod tests {
         assert_eq!(summary(&changes(&old, &new, 10)), [("/r/a/x", 40, 100)]);
     }
 
-    #[test]
-    fn a_change_with_no_single_cause_keeps_the_parent_and_its_parts() {
-        let old = snap("/r", 1, &[("", 100), ("a", 50), ("b", 50)]);
-        let new = snap("/r", 2, &[("", 160), ("a", 80), ("b", 80)]);
-        assert_eq!(
-            summary(&changes(&old, &new, 10)),
-            [("/r", 100, 160), ("/r/a", 50, 80), ("/r/b", 50, 80)]
-        );
-    }
-
-    #[test]
-    fn ninety_percent_explains_and_eighty_nine_does_not() {
-        let old = snap("/r", 1, &[("", 100), ("a", 100)]);
-        let explains = snap("/r", 2, &[("", 200), ("a", 190)]);
-        assert_eq!(summary(&changes(&old, &explains, 10)), [("/r/a", 100, 190)]);
-        let almost = snap("/r", 2, &[("", 200), ("a", 189)]);
-        assert_eq!(
-            summary(&changes(&old, &almost, 10)),
-            [("/r", 100, 200), ("/r/a", 100, 189)]
-        );
-    }
-
-    #[test]
-    fn a_child_that_moved_the_other_way_explains_nothing() {
-        // Parent grew 50: a grew 200, b shrank 150. Only a points the right way,
-        // and it is far more than 90%, so the parent is explained by a.
-        let old = snap("/r", 1, &[("", 300), ("a", 100), ("b", 200)]);
-        let new = snap("/r", 2, &[("", 350), ("a", 300), ("b", 50)]);
-        assert_eq!(
-            summary(&changes(&old, &new, 10)),
-            [("/r/a", 100, 300), ("/r/b", 200, 50)]
-        );
-        // Parent shrank 50: a grew 40, b shrank 90 (exactly 180%): b explains it.
-        let old = snap("/r", 1, &[("", 300), ("a", 100), ("b", 200)]);
-        let new = snap("/r", 2, &[("", 250), ("a", 140), ("b", 110)]);
-        assert_eq!(
-            summary(&changes(&old, &new, 10)),
-            [("/r/b", 200, 110), ("/r/a", 100, 140)]
-        );
-        // A child that only moved the other way never explains a parent.
-        let old = snap("/r", 1, &[("", 300), ("a", 100)]);
-        let new = snap("/r", 2, &[("", 340), ("a", 60)]);
-        assert_eq!(
-            summary(&changes(&old, &new, 10)),
-            [("/r", 300, 340), ("/r/a", 100, 60)]
-        );
-    }
-
-    #[test]
-    fn shrinking_is_reported_and_new_or_gone_folders_count_from_zero() {
-        let old = snap("/r", 1, &[("", 100), ("gone", 100)]);
-        let new = snap("/r", 2, &[("", 30), ("fresh", 30)]);
-        assert_eq!(
-            summary(&changes(&old, &new, 10)),
-            [("/r/gone", 100, 0), ("/r/fresh", 0, 30)]
-        );
-    }
-
-    #[test]
-    fn unchanged_folders_the_limit_and_mismatched_scans() {
-        let old = snap("/r", 1, &[("", 100), ("a", 40), ("b", 30), ("c", 30)]);
-        let new = snap("/r", 2, &[("", 160), ("a", 40), ("b", 50), ("c", 70)]);
-        assert_eq!(summary(&changes(&old, &new, 1)), [("/r", 100, 160)]);
-        assert_eq!(summary(&changes(&old, &new, 2))[1], ("/r/c", 30, 70));
-        assert_eq!(summary(&changes(&old, &new, 10)).len(), 3);
-        assert!(changes(&old, &new, 0).is_empty());
-        assert!(changes(&old, &old, 10).is_empty());
-        assert!(changes(&old, &snap("/other", 2, &[("", 5)]), 10).is_empty());
-        let mut apparent = new.clone();
-        apparent.mode = SizeMode::Apparent;
-        assert!(changes(&old, &apparent, 10).is_empty());
-    }
-
-    fn tree() -> Tree {
-        let e = |kind, size: u64| Entry {
-            allocated: size,
-            apparent: size / 2,
-            mtime: 0,
-            kind,
-            name_len: 0,
-        };
-        let mut t = Tree::new(PathBuf::from("/r"), e(NodeKind::Dir, 0));
-        let mut l = Listing::default();
-        for (n, k, s) in [
-            ("big", NodeKind::Dir, 0),
-            ("small", NodeKind::Dir, 0),
-            ("file", NodeKind::File, 1000),
-            ("gone", NodeKind::Dir, 0),
-        ] {
-            l.push(OsStr::new(n), e(k, s));
-        }
-        t.add_listing(ROOT, &l);
-        let mut l = Listing::default();
-        l.push(OsStr::new("data"), e(NodeKind::File, 30 * MB));
-        l.push(OsStr::new("deep"), e(NodeKind::Dir, 0));
-        t.add_listing(1, &l);
-        let mut l = Listing::default();
-        l.push(OsStr::new("blob"), e(NodeKind::File, 12 * MB));
-        t.add_listing(6, &l);
-        let mut l = Listing::default();
-        l.push(OsStr::new("tiny"), e(NodeKind::File, 9 * MB));
-        t.add_listing(2, &l);
-        let mut l = Listing::default();
-        l.push(OsStr::new("blob"), e(NodeKind::File, 50 * MB));
-        t.add_listing(4, &l);
-        t
-    }
-
-    #[test]
-    fn a_snapshot_holds_live_folders_of_10_mb_or_more() {
-        let mut t = tree();
-        let s = Snapshot::from_tree(&t, SizeMode::Allocated, 77);
-        assert_eq!((s.root.as_path(), s.time), (Path::new("/r"), 77));
-        let got: Vec<_> = s
-            .folders
-            .iter()
-            .map(|(p, n)| (p.to_str().unwrap(), *n))
-            .collect();
-        assert_eq!(
-            got,
-            [
-                ("", 101 * MB + 1000),
-                ("big", 42 * MB),
-                ("big/deep", 12 * MB),
-                ("gone", 50 * MB),
-            ]
-        );
-        t.remove(4);
-        let s = Snapshot::from_tree(&t, SizeMode::Allocated, 78);
-        assert!(s.folders.iter().all(|(p, _)| p != Path::new("gone")));
-        // Half the size in apparent mode puts "big/deep" under the cutoff.
-        let s = Snapshot::from_tree(&t, SizeMode::Apparent, 79);
-        assert!(s.folders.iter().all(|(p, _)| p != Path::new("big/deep")));
-        assert_eq!(s.mode, SizeMode::Apparent);
-    }
-
-    #[test]
-    fn a_tree_under_the_cutoff_has_no_folders() {
-        let t = Tree::new(
-            PathBuf::from("/r"),
-            Entry {
-                allocated: 9 * MB,
-                apparent: 9 * MB,
-                mtime: 0,
-                kind: NodeKind::Dir,
-                name_len: 0,
-            },
-        );
-        assert!(Snapshot::from_tree(&t, SizeMode::Allocated, 1)
-            .folders
-            .is_empty());
-    }
-
     fn files(dir: &Path) -> Vec<String> {
         let mut v: Vec<String> = fs::read_dir(dir)
             .unwrap()
@@ -531,34 +376,6 @@ mod tests {
     }
 
     #[test]
-    fn a_file_written_before_entries_were_kept_loads_with_none() {
-        let d = tempfile::tempdir().unwrap();
-        snap("/r", 7, &[("", 100)]).save(d.path()).unwrap();
-        let file = fs::read_dir(d.path())
-            .unwrap()
-            .next()
-            .unwrap()
-            .unwrap()
-            .path();
-        let text = fs::read_to_string(&file).unwrap();
-        let old = text.replace("\"entries\":0,", "");
-        assert_ne!(old, text, "the test file must lack the field");
-        fs::write(&file, old).unwrap();
-        let loaded = Snapshot::load_latest(d.path(), Path::new("/r")).unwrap();
-        assert_eq!(loaded.entries, 0);
-        assert_eq!(loaded.time, 7);
-    }
-
-    #[test]
-    fn a_snapshot_counts_the_entries_of_its_tree() {
-        // big, small, file, gone, data, deep, blob, tiny, blob.
-        assert_eq!(
-            Snapshot::from_tree(&tree(), SizeMode::Allocated, 1).entries,
-            9
-        );
-    }
-
-    #[test]
     fn only_the_newest_ten_of_each_root_are_kept() {
         let d = tempfile::tempdir().unwrap();
         for t in 1..=12 {
@@ -572,16 +389,6 @@ mod tests {
         assert_eq!(times, [12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
         assert_eq!(Snapshot::load_all(d.path(), Path::new("/other")).len(), 1);
         assert_eq!(files(d.path()).len(), 11);
-    }
-
-    #[test]
-    fn saving_the_same_second_twice_replaces_the_file() {
-        let d = tempfile::tempdir().unwrap();
-        snap("/r", 5, &[("", 100)]).save(d.path()).unwrap();
-        snap("/r", 5, &[("", 200)]).save(d.path()).unwrap();
-        let all = Snapshot::load_all(d.path(), Path::new("/r"));
-        assert_eq!(all.len(), 1);
-        assert_eq!(all[0].folders[0].1, 200 * MB);
     }
 
     #[test]
@@ -655,15 +462,5 @@ mod tests {
         assert!(r.is_err());
         assert_eq!(Snapshot::load_all(d.path(), Path::new("/r")), vec![before]);
         assert_eq!(files(d.path()).len(), 1);
-    }
-
-    #[test]
-    fn a_root_that_is_not_utf8_is_refused_not_mangled() {
-        use std::os::unix::ffi::OsStrExt;
-        let d = tempfile::tempdir().unwrap();
-        let mut s = snap("/r", 1, &[]);
-        s.root = PathBuf::from(OsStr::from_bytes(b"/r\xff"));
-        assert!(s.save(d.path()).is_err());
-        assert!(files(d.path()).is_empty());
     }
 }

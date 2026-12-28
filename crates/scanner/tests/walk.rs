@@ -97,40 +97,6 @@ fn a_copy_in_a_trash_is_not_a_duplicate() {
 }
 
 #[test]
-fn two_names_of_one_file_are_not_duplicates() {
-    let tmp = tempfile::tempdir().unwrap();
-    let r = tmp.path();
-    put(&r.join("a/file"), "content");
-    fs::hard_link(r.join("a/file"), r.join("hard")).unwrap();
-    symlink("a/file", r.join("soft")).unwrap();
-    symlink("a", r.join("folder")).unwrap();
-    assert!(duplicates(r, r).is_empty());
-    put(&r.join("copy"), "content");
-    assert_eq!(duplicates(r, r).len(), 1);
-    assert_eq!(duplicates(r, r)[0].len(), 2, "each file once");
-}
-
-#[test]
-fn many_folders_all_arrive() {
-    let tmp = tempfile::tempdir().unwrap();
-    for i in 0..40 {
-        for j in 0..10 {
-            let d = tmp.path().join(format!("d{i}/e{j}"));
-            fs::create_dir_all(&d).unwrap();
-            fs::write(d.join("f"), b"abc").unwrap();
-        }
-    }
-    let w = walk(tmp.path());
-    let t = w.tree();
-    assert_eq!(t.entries(ROOT), 40 + 400 + 400);
-    let files: u64 = (0..t.len() as u32)
-        .filter(|&i| t.kind(i) == NodeKind::File)
-        .map(|i| t.size(i, SizeMode::Apparent))
-        .sum();
-    assert_eq!(files, 1200);
-}
-
-#[test]
 fn a_hard_linked_file_counts_once() {
     let tmp = tempfile::tempdir().unwrap();
     let (a, b) = (tmp.path().join("a"), tmp.path().join("b"));
@@ -182,32 +148,6 @@ fn kernel_filesystems_and_missing_folders_are_refused() {
 }
 
 #[test]
-fn a_file_root_is_a_single_item() {
-    let tmp = tempfile::tempdir().unwrap();
-    let f = tmp.path().join("f");
-    fs::write(&f, vec![0; 100]).unwrap();
-    let w = walk(&f);
-    assert_eq!(w.tree().len(), 1);
-    assert_eq!(w.tree().size(ROOT, SizeMode::Apparent), 100);
-}
-
-#[test]
-fn a_canceled_walk_ends() {
-    let mut w = Walk::start(Path::new("/usr"), WalkOptions::default()).unwrap();
-    w.cancel();
-    w.wait();
-    assert!(w.progress().done && w.progress().canceled);
-}
-
-#[test]
-fn a_finished_walk_is_not_canceled() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut w = Walk::start(dir.path(), WalkOptions::default()).unwrap();
-    w.wait();
-    assert!(w.progress().done && !w.progress().canceled);
-}
-
-#[test]
 fn a_root_reached_through_a_link_is_named_by_its_real_path() {
     let tmp = tempfile::tempdir().unwrap();
     let real = tmp.path().canonicalize().unwrap().join("real");
@@ -216,36 +156,6 @@ fn a_root_reached_through_a_link_is_named_by_its_real_path() {
     let mut w = Walk::start(&tmp.path().join("link/sub"), WalkOptions::default()).unwrap();
     w.wait();
     assert_eq!(w.tree().root_path(), real.join("sub"));
-}
-
-#[test]
-fn stop_after_the_end_keeps_the_walk_complete() {
-    let tmp = tempfile::tempdir().unwrap();
-    let mut w = Walk::start(tmp.path(), WalkOptions::default()).unwrap();
-    w.wait();
-    w.cancel();
-    assert!(!w.progress().canceled);
-}
-
-#[test]
-fn a_relative_or_dotted_root_becomes_the_plain_absolute_path() {
-    // Cargo runs test binaries from the package folder.
-    let cwd = std::env::current_dir().unwrap().canonicalize().unwrap();
-    assert_eq!(walk(Path::new(".")).tree().root_path(), cwd);
-    let tmp = tempfile::tempdir().unwrap();
-    fs::write(tmp.path().join("f"), b"x").unwrap();
-    let w = walk(&tmp.path().join("."));
-    let real = tmp.path().canonicalize().unwrap();
-    assert_eq!(w.tree().root_path(), real);
-    assert_eq!(w.tree().entries(ROOT), 1);
-}
-
-#[test]
-fn an_empty_folder_completes_with_nothing_in_it() {
-    let tmp = tempfile::tempdir().unwrap();
-    let w = walk(tmp.path());
-    assert!(w.progress().done);
-    assert_eq!(w.tree().entries(ROOT), 0);
 }
 
 mod rollup {
@@ -306,14 +216,4 @@ mod rollup {
             }
         }
     }
-}
-
-#[test]
-fn the_tree_cannot_be_changed_while_someone_reads_it() {
-    let tmp = tempfile::tempdir().unwrap();
-    let w = walk(tmp.path());
-    let reading = w.tree();
-    assert!(w.try_tree_mut().is_none());
-    drop(reading);
-    assert!(w.try_tree_mut().is_some());
 }

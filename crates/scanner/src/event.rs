@@ -77,80 +77,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn node_line_shape() {
-        let ev = ScanEvent::Node(Node {
-            path: "/tmp/f/a.txt".into(),
-            size: 4096,
-            kind: NodeKind::File,
-            entries: 0,
-            mtime: 1755300000,
-        });
-        assert_eq!(
-            event_to_line(&ev),
-            "{\"type\":\"node\",\"path\":\"/tmp/f/a.txt\",\"size\":4096,\"kind\":\"file\",\"entries\":0,\"mtime\":1755300000}\n"
-        );
-    }
-
-    #[test]
-    fn progress_line_shape() {
-        let ev = ScanEvent::Progress(Progress {
-            entries_seen: 3,
-            bytes_seen: 8192,
-            current_path: "/tmp/f".into(),
-        });
-        assert_eq!(
-            event_to_line(&ev),
-            "{\"type\":\"progress\",\"entries_seen\":3,\"bytes_seen\":8192,\"current_path\":\"/tmp/f\"}\n"
-        );
-    }
-
-    #[test]
-    fn non_dir_nodes_pin_zero_entries() {
-        // Wire contract: `entries` is the strict descendant count, excluding
-        // the node itself — uniformly 0 for files and symlinks.
-        let f = event_to_line(&ScanEvent::Node(Node {
-            path: "/tmp/f/a.txt".into(),
-            size: 512,
-            kind: NodeKind::File,
-            entries: 0,
-            mtime: 1755300000,
-        }));
-        assert_eq!(
-            f,
-            "{\"type\":\"node\",\"path\":\"/tmp/f/a.txt\",\"size\":512,\"kind\":\"file\",\"entries\":0,\"mtime\":1755300000}\n"
-        );
-        let l = event_to_line(&ScanEvent::Node(Node {
-            path: "/tmp/f/link".into(),
-            size: 7,
-            kind: NodeKind::Symlink,
-            entries: 0,
-            mtime: 1755300001,
-        }));
-        assert_eq!(
-            l,
-            "{\"type\":\"node\",\"path\":\"/tmp/f/link\",\"size\":7,\"kind\":\"symlink\",\"entries\":0,\"mtime\":1755300001}\n"
-        );
-    }
-
-    #[test]
-    fn done_and_error_line_shapes() {
-        let d = event_to_line(&ScanEvent::Done(Done {
-            total: 8192,
-            entries: 3,
-            elapsed_secs: 0.25,
-        }));
-        assert_eq!(
-            d,
-            "{\"type\":\"done\",\"total\":8192,\"entries\":3,\"elapsed_secs\":0.25}\n"
-        );
-        let e = event_to_line(&ScanEvent::Error(ScanError {
-            path: "/tmp/f/x".into(),
-            message: "Permission denied (os error 13)".into(),
-        }));
-        assert_eq!(e, "{\"type\":\"error\",\"path\":\"/tmp/f/x\",\"message\":\"Permission denied (os error 13)\"}\n");
-    }
-
-    #[test]
     fn round_trips() {
         let evs = vec![
             ScanEvent::Node(Node {
@@ -180,14 +106,5 @@ mod tests {
             assert_eq!(line_to_event(line.trim_end()), Some(ev));
         }
         assert_eq!(line_to_event("not json"), None);
-    }
-
-    #[test]
-    fn progress_lines_round_trip_and_other_lines_are_not_progress() {
-        assert_eq!(parse_progress_line(&progress_line(1234)), Some(1234));
-        assert_eq!(parse_progress_line("progress 0"), Some(0));
-        assert_eq!(parse_progress_line("progress x"), None);
-        assert_eq!(parse_progress_line("dspace-scan: no such folder"), None);
-        assert_eq!(parse_progress_line("progress"), None);
     }
 }

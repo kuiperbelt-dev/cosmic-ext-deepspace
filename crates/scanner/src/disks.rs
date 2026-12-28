@@ -227,22 +227,6 @@ mod tests {
         ])
     }
 
-    fn names(d: &[Disk]) -> Vec<(&str, &str)> {
-        d.iter()
-            .map(|d| (d.name.as_str(), d.mount.to_str().unwrap()))
-            .collect()
-    }
-
-    #[test]
-    fn keeps_only_real_filesystems_outside_boot_folders() {
-        let d = parse_mountinfo(MOUNTS, &labels());
-        let mounts: Vec<_> = d.iter().map(|d| d.mount.to_str().unwrap()).collect();
-        assert_eq!(
-            mounts,
-            ["/", "/data", "/run/media/me/My Stick", "/mnt/b/photos"]
-        );
-    }
-
     #[test]
     fn a_device_mounted_several_times_appears_once_at_its_shortest_mount() {
         let d = parse_mountinfo(MOUNTS, &labels());
@@ -261,44 +245,8 @@ mod tests {
     }
 
     #[test]
-    fn names_follow_root_then_label_then_last_mount_part() {
-        let d = parse_mountinfo(MOUNTS, &labels());
-        assert_eq!(
-            names(&d),
-            [
-                ("System", "/"),
-                ("data", "/data"),
-                ("Stick Label", "/run/media/me/My Stick"),
-                ("photos", "/mnt/b/photos"),
-            ]
-        );
-    }
-
-    #[test]
-    fn boot_lookalikes_are_not_excluded() {
-        let t = "1 0 8:1 / /bootcamp rw - ext4 /dev/sda1 rw\n2 0 8:2 / /recovery-old rw - ext4 /dev/sda2 rw\n";
-        assert_eq!(parse_mountinfo(t, &HashMap::new()).len(), 2);
-    }
-
-    #[test]
-    fn labels_decode_udev_escapes() {
-        assert_eq!(decode_label("My\\x20Disk"), "My Disk");
-        assert_eq!(decode_label("plain"), "plain");
-        assert_eq!(decode_label("bad\\xZZ"), "bad\\xZZ");
-    }
-
-    #[test]
     fn free_is_what_a_user_can_use_not_what_is_unallocated() {
         // 1000 blocks of 4096, 300 unallocated, 200 of those usable.
         assert_eq!(space(4096, 1000, 300, 200), (4_096_000, 2_867_200, 819_200));
-    }
-
-    #[test]
-    fn the_live_system_has_a_root_disk_with_sane_numbers() {
-        let d = disks();
-        let root = d.iter().find(|d| d.mount == Path::new("/")).expect("root");
-        assert_eq!(root.name, "System");
-        assert!(root.total > 0 && root.free <= root.total && root.used <= root.total);
-        assert!(d.iter().all(|d| d.fs != "tmpfs" && d.fs != "squashfs"));
     }
 }

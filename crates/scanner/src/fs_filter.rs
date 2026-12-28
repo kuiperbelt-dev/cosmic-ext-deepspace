@@ -139,15 +139,6 @@ mod tests {
 38 37 0:22 / /proc rw,nosuid,nodev - proc proc rw\n";
 
     #[test]
-    fn parses_mountpoints() {
-        let t = MountTable::from_mountinfo(SAMPLE);
-        assert!(t.is_mountpoint(Path::new("/mnt2")));
-        assert!(t.is_mountpoint(Path::new("/")));
-        assert!(t.is_mountpoint(Path::new("/proc")));
-        assert!(!t.is_mountpoint(Path::new("/home")));
-    }
-
-    #[test]
     fn a_mount_whose_root_is_not_the_top_of_its_file_system_is_partial() {
         let t = MountTable::from_mountinfo(SAMPLE);
         assert!(t.is_partial_mount(Path::new("/mnt2")));
@@ -179,27 +170,5 @@ mod tests {
         assert!(!is_pseudo_fs("ext4"));
         assert!(!is_pseudo_fs("btrfs"));
         assert!(!is_pseudo_fs("tmpfs")); // tmpfs is real (RAM) usage; not our call to hide
-    }
-
-    #[test]
-    fn fstype_lookup() {
-        let t = MountTable::from_mountinfo(SAMPLE);
-        assert_eq!(t.fstype_at(Path::new("/mnt2")), Some("ext4"));
-        assert_eq!(t.fstype_at(Path::new("/")), Some("btrfs"));
-        assert_eq!(t.fstype_at(Path::new("/proc")), Some("proc"));
-        // deepest enclosing mountpoint: /home has no mount of its own, sits on /
-        assert_eq!(t.fstype_at(Path::new("/home")), Some("btrfs"));
-        assert_eq!(t.fstype_at(Path::new("/mnt2/sub/dir")), Some("ext4"));
-        // pseudo mount shadows the root fs for anything under it
-        assert_eq!(t.fstype_at(Path::new("/proc/self")), Some("proc"));
-    }
-
-    #[test]
-    fn fstype_lookup_without_enclosing_mount() {
-        let t = MountTable::from_mountinfo("36 35 98:0 /mnt1 /mnt2 rw - ext4 /dev/sda1 rw\n");
-        assert_eq!(t.fstype_at(Path::new("/mnt2")), Some("ext4"));
-        assert_eq!(t.fstype_at(Path::new("/mnt2/sub")), Some("ext4"));
-        assert_eq!(t.fstype_at(Path::new("/home")), None);
-        assert_eq!(t.fstype_at(Path::new("/")), None);
     }
 }

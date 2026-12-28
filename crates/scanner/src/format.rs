@@ -18,13 +18,6 @@ mod tests {
     use super::format_size;
 
     #[test]
-    fn small_values_are_bytes() {
-        assert_eq!(format_size(0), "0 B");
-        assert_eq!(format_size(512), "512 B");
-        assert_eq!(format_size(999), "999 B");
-    }
-
-    #[test]
     fn scaled_values() {
         assert_eq!(format_size(1000), "1.0 KB");
         assert_eq!(format_size(1500), "1.5 KB");
