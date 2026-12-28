@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/scanner", "crates/deepspace"]
+exclude = ["vendor"]
 
 [workspace.package]
 edition = "2021"
