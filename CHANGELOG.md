@@ -3,7 +3,7 @@
 ## 0.1.5 (not released yet)
 
 - New icon color, and a new app ID. A dock pin and a choice to open folders with Deepspace keep working.
-- Duplicates inside source code projects are listed, but no longer selected for you.
+- Duplicates inside source code projects are listed, but no longer selected for you. Their rows say so.
 - A stopped scan says that its sizes are incomplete, with "Scan again".
 - Menus are at the left of the window top: File, Edit and View, with each entry's key.
 - Keyboard shortcuts and About open beside the page where there is room.

@@ -19,7 +19,7 @@ pub(crate) fn duplicates(app: &App, size: cosmic::iced::Size) -> Element<'_, Mes
                 column::with_capacity(2)
                     .push(text::title4("Duplicate files"))
                     .push(text::caption(
-                        "In each group the oldest copy is kept and the others are selected",
+                        "In each group the oldest copy is kept and the others are selected, except in code projects",
                     )),
             )
             .push(controls(app));
@@ -137,7 +137,14 @@ fn results(app: &App) -> Element<'_, Message> {
             sp.space_xs,
         ]));
         for (i, (&c, view)) in l.copies.iter().zip(&l.views).enumerate() {
-            list = list.push(copy_row(app, &g.copies[c], *view, i == 0 && !g.tie));
+            let project = g.in_project.contains(&g.copies[c].id);
+            list = list.push(copy_row(
+                app,
+                &g.copies[c],
+                *view,
+                i == 0 && !g.tie,
+                project,
+            ));
         }
     }
     if d.live.len() > dupes::SHOWN_GROUPS {
@@ -161,6 +168,7 @@ fn copy_row<'a>(
     r: &'a FileRow,
     view: dupes::CopyView,
     oldest: bool,
+    project: bool,
 ) -> Element<'a, Message> {
     let sp = theme::spacing();
     let (marked, blocked) = (view.marked, view.blocked);
@@ -186,10 +194,17 @@ fn copy_row<'a>(
         .push(
             column::with_capacity(2)
                 .push(one_line(text::body(r.name.as_str())))
-                .push(one_line(text::caption(match r.links {
-                    Some(note) => format!("{note} · {}", r.folder),
-                    None => r.folder.clone(),
-                })))
+                .push(one_line(text::caption(
+                    [
+                        project.then_some("in a code project"),
+                        r.links,
+                        Some(r.folder.as_str()),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" · "),
+                )))
                 .width(Length::Fill),
         )
         .push(text::body(when));
