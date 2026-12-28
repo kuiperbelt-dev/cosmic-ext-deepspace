@@ -29,6 +29,8 @@ pub struct Group {
     /// The oldest date belongs to more than one copy, so none is picked
     /// as the one to keep.
     pub tie: bool,
+    /// The copies inside a source code project, which the search does not pick.
+    pub in_project: Vec<NodeId>,
 }
 
 /// A file as the search found it. The change time moves with any write and
@@ -556,9 +558,14 @@ pub fn ready(tree: &Tree, found: Found, shown: usize) -> Ready {
                     .collect(),
             });
             let tie = g.copies.len() > 1 && g.copies[0].mtime == g.copies[1].mtime;
+            let listed = copies.iter().filter(|_| n < shown);
+            let kept_back: Vec<NodeId> = listed
+                .filter(|c| in_project(tree, c.id, &mut projects))
+                .map(|c| c.id)
+                .collect();
             if n < shown && !tie {
                 for c in copies.iter().skip(1) {
-                    if in_project(tree, c.id, &mut projects) {
+                    if kept_back.contains(&c.id) {
                         continue;
                     }
                     if let Ok(target) =
@@ -572,6 +579,7 @@ pub fn ready(tree: &Tree, found: Found, shown: usize) -> Ready {
                 size: g.size,
                 copies,
                 tie,
+                in_project: kept_back,
             }
         })
         .collect();
@@ -618,11 +626,13 @@ mod tests {
                 size: 10,
                 copies: vec![row(3), row(5)],
                 tie: false,
+                in_project: Vec::new(),
             },
             Group {
                 size: 20,
                 copies: vec![row(4), row(6)],
                 tie: false,
+                in_project: Vec::new(),
             },
         ];
         let mut s = State::default();
@@ -710,6 +720,7 @@ mod tests {
             size: 10,
             copies: vec![row(first), row(first + 1)],
             tie: false,
+            in_project: Vec::new(),
         }];
         s.tree_changed();
         s.refresh(&t, &Marks::default());
@@ -872,6 +883,7 @@ mod tests {
                 size: 10,
                 copies: rows,
                 tie: false,
+                in_project: Vec::new(),
             }],
             targets: Vec::new(),
             guards: Vec::new(),
@@ -1018,6 +1030,7 @@ mod tests {
         let r = ready(&t, found, 10);
         assert_eq!(r.targets.iter().map(|p| p.id).collect::<Vec<_>>(), [2]);
         assert_eq!(r.groups[0].copies.len(), 3, "it is still listed");
+        assert_eq!(r.groups[0].in_project, [6], "the page says why");
     }
 
     /// The guard of a two-file group while `removing` is being removed.
