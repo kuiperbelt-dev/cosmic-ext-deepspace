@@ -99,16 +99,14 @@ impl Walk {
         };
         let md = std::fs::symlink_metadata(&root)?;
         let mounts = MountTable::from_proc()?;
-        if md.is_dir() {
-            if mounts.fstype_at(&root).is_some_and(is_pseudo_fs) {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!(
-                        "{} is made by the system while it runs and takes no space",
-                        root.display()
-                    ),
-                ));
-            }
+        if md.is_dir() && mounts.fstype_at(&root).is_some_and(is_pseudo_fs) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "{} is made by the system while it runs and takes no space",
+                    root.display()
+                ),
+            ));
         }
         let entry = entry_of(&md);
         let dirs = if md.is_dir() {
