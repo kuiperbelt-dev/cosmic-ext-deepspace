@@ -158,7 +158,7 @@ to select it for deleting.
 The Duplicates page finds files with identical content inside the scanned folder. Choose the smallest file size
 (100 KB, 1 MB, 10 MB or 100 MB; 1 MB to start with) and press **Find duplicates**.
 
-![Groups of identical files, with all but the oldest copy selected](images/duplicates.png)
+![Groups of identical files, with newer copies selected](images/duplicates.png)
 
 Files count as duplicates when their bytes are the same. Names and dates don't matter. Files of equal size are
 compared by a hash of their start and end, then by a hash of the whole file, then byte by byte. Symbolic links
