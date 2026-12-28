@@ -378,8 +378,8 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
 
     if f.has("flatpak") {
         add(
-            "Unused Flatpak runtimes",
-            "Runtimes and extensions no installed app needs.",
+            "Leftover parts of Flatpak apps",
+            "Shared parts that no installed app needs.",
             "flatpak uninstall --unused",
             None,
         );
@@ -408,8 +408,8 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
     let journal = dirs_in_tree(&[root.join("var/log/journal")]);
     if f.has("journalctl") || !journal.is_empty() {
         add(
-            "System journal",
-            "Keeps the last four weeks of logs and drops older ones.",
+            "Old system logs",
+            "Deletes logs older than four weeks.",
             "sudo journalctl --vacuum-time=4weeks",
             sum(journal),
         );
@@ -419,16 +419,16 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
     let dnf_system = f.has("dnf") && !apt_system;
     if apt_system && !f.other_kernels.is_empty() {
         add(
-            "Old kernels",
-            "Kernel versions other than the running one that apt no longer needs.",
+            "Old versions of the system core (kernels)",
+            "Versions that are no longer needed.",
             "sudo apt autoremove --purge",
             sum(old_kernel_nodes(tree, dirs)),
         );
     }
     if dnf_system && f.other_kernels.len() > 1 {
         add(
-            "Old kernels",
-            "Kernel versions older than the two newest.",
+            "Old versions of the system core (kernels)",
+            "Versions older than the two newest.",
             "sudo dnf remove --oldinstallonly --limit=2",
             None,
         );
@@ -441,8 +441,8 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
             files.extend(tree.find(&root.join(format!("var/lib/snapd/snaps/{name}_{rev}.snap"))));
         }
         add(
-            "Old Snap revisions",
-            "Disabled revisions Snap keeps after an update. Run the list first to check.",
+            "Old versions of Snap apps",
+            "Snap keeps them after an update. Run the list first to check.",
             &cmd,
             sum(files),
         );
@@ -764,13 +764,18 @@ mod tests {
         dirs.facts.kernel = Some("6.1.0".into());
         dirs.facts.other_kernels = vec!["5.9.0".into()];
         let c = commands(r, &dirs);
-        let k = c.iter().find(|c| c.title == "Old kernels").unwrap();
+        let k = c
+            .iter()
+            .find(|c| c.title == "Old versions of the system core (kernels)")
+            .unwrap();
         assert_eq!(k.command, "sudo apt autoremove --purge");
         let size = k.size.unwrap();
         // 30k + 20k + 50k, rounded up to disk blocks, and none of the 6.1.0 or grub files.
         assert!((100_000..120_000).contains(&size), "{size}");
         dirs.facts.other_kernels.clear();
-        assert!(!commands(r, &dirs).iter().any(|c| c.title == "Old kernels"));
+        assert!(!commands(r, &dirs)
+            .iter()
+            .any(|c| c.title == "Old versions of the system core (kernels)"));
     }
 
     #[test]

@@ -34,9 +34,10 @@ pub struct FileRow {
 /// What a list says of an item whose file has other names.
 pub fn link_note(tree: &Tree, id: NodeId) -> Option<&'static str> {
     if tree.counted_elsewhere(id) {
-        Some("Counted under another name")
+        Some("Same file as another one, counted there")
     } else {
-        tree.is_shared(id).then_some("Has another name")
+        tree.is_shared(id)
+            .then_some("Same file is in another place too")
     }
 }
 
@@ -341,13 +342,13 @@ pub fn merge(current: Option<Lists>, mut built: Lists, newer: [bool; 2]) -> (Lis
 pub fn title(kind: CleanupKind) -> &'static str {
     match kind {
         CleanupKind::Trash => "Trash",
-        CleanupKind::PackageCache => "Package caches",
-        CleanupKind::AppCache => "App caches",
+        CleanupKind::PackageCache => "Downloaded packages",
+        CleanupKind::AppCache => "Temporary files of apps",
         CleanupKind::OldDownloads => "Old downloads",
         CleanupKind::Build => "Build folders",
-        CleanupKind::EditorCache => "Editor and browser caches",
-        CleanupKind::FlatpakLeftover => "Flatpak leftovers",
-        CleanupKind::SystemCache => "System caches",
+        CleanupKind::EditorCache => "Temporary files of editors and browsers",
+        CleanupKind::FlatpakLeftover => "Data of removed apps",
+        CleanupKind::SystemCache => "Temporary system files",
     }
 }
 
@@ -358,10 +359,10 @@ pub fn about(kind: CleanupKind) -> &'static str {
         CleanupKind::AppCache => "Data apps keep to start faster. They rebuild it.",
         CleanupKind::OldDownloads => "Downloads not changed for 90 days. Check before deleting.",
         CleanupKind::Build => {
-            "Compiler output and installed dependencies. A rebuild makes them again."
+            "Files that programming tools made. They make them again when needed."
         }
         CleanupKind::EditorCache => {
-            "Caches of editors, browsers and chat apps. Settings and profiles stay."
+            "Temporary files of editors, browsers and chat apps. Settings and profiles stay."
         }
         CleanupKind::FlatpakLeftover => "Data of Flatpak apps that are no longer installed.",
         CleanupKind::SystemCache => {

@@ -302,8 +302,10 @@ pub fn remove_watched(
     home: &Path,
     watch: &Watch,
 ) -> Result<Removed, Failure> {
-    let mounts = MountTable::from_proc()
-        .map_err(|e| format!("Could not read the list of mounted disks: {}", plain(&e)))?;
+    let mounts = MountTable::from_proc().map_err(|e| {
+        say!("list of mounted disks: {}", plain(&e));
+        "The disks could not be listed.".to_string()
+    })?;
     let refuse = |p: &Path| refusal(p, home, &mounts);
     remove_unless(refuse, target, how, home, &mounts, trash_item, watch)
 }
@@ -311,8 +313,10 @@ pub fn remove_watched(
 /// [`remove`] for the administrator helper: permanent, and only where
 /// [`admin_refusal`] allows it.
 pub fn remove_as_admin(target: &Target, home: &Path) -> Result<Removed, Failure> {
-    let mounts = MountTable::from_proc()
-        .map_err(|e| format!("Could not read the list of mounted disks: {}", plain(&e)))?;
+    let mounts = MountTable::from_proc().map_err(|e| {
+        say!("list of mounted disks: {}", plain(&e));
+        "The disks could not be listed.".to_string()
+    })?;
     let refuse = |p: &Path| refusal(p, home, &mounts).or_else(|| admin_refusal(p, home));
     remove_unless(
         refuse,
@@ -440,7 +444,7 @@ fn remove_unless(
         }
         if !trash_on_same_device(&real, &home_trash, target.dev, mounts, dev_of) {
             return Err(format!(
-                "{shown}: it can't move to the Trash from this volume; delete it permanently"
+                "{shown}: there is no Trash on this disk. Delete it permanently instead"
             )
             .into());
         }

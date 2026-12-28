@@ -394,7 +394,7 @@ fn build_reason(tree: &Tree, name: &str, beside: Markers, inside: Markers) -> Op
     inside
         .cache_tag
         .filter(|&tag| has_cachedir_signature(&tree.path(tag)))
-        .map(|_| "Marked as a cache by CACHEDIR.TAG")
+        .map(|_| "Marked as temporary by the program that made it")
 }
 
 /// A tag counts only when it is a regular file that starts with the

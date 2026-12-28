@@ -150,7 +150,7 @@ pub(crate) fn menu_bar(app: &App) -> Element<'_, Message> {
     let mode = app.browse.mode;
     let view = vec![
         check("Rings", kind == ChartKind::Sunburst, A::Rings),
-        check("Treemap", kind == ChartKind::Treemap, A::Treemap),
+        check("Blocks", kind == ChartKind::Treemap, A::Treemap),
         Item::Divider,
         check("Size on disk", mode == Mode::OnDisk, A::OnDisk),
         check("Content size", mode == Mode::Content, A::Content),

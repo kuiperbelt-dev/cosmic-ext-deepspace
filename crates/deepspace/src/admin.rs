@@ -1,6 +1,7 @@
 //! Work done with administrator rights: `dspace-scan` and `dspace-remove`
 //! run through pkexec, and their output comes back on a pipe.
 
+use crate::app::clock;
 use scanner::{Expected, Target, Tree};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -23,7 +24,10 @@ pub fn helper_path(name: &str) -> Option<PathBuf> {
 }
 
 fn start(name: &str, args: &[&std::ffi::OsStr], stdin: Stdio) -> Result<Child, String> {
-    let program = helper_path(name).ok_or(format!("The helper program {name} was not found."))?;
+    let program = helper_path(name).ok_or_else(|| {
+        say!("{} helper program {name} was not found", clock());
+        "Deepspace is not fully installed. Install it again.".to_string()
+    })?;
     Command::new("pkexec")
         .arg(&program)
         .args(args)
@@ -31,11 +35,18 @@ fn start(name: &str, args: &[&std::ffi::OsStr], stdin: Stdio) -> Result<Child, S
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Could not start pkexec: {e}"))
+        .map_err(|e| {
+            say!("{} could not start pkexec: {e}", clock());
+            "The password window could not be opened.".to_string()
+        })
 }
 
-/// What went wrong, from pkexec's exit code or the helper's last words.
-fn why(code: Option<i32>, stderr: &[u8], fallback: &str) -> String {
+const NOT_READ: &str = "The folder could not be read as administrator.";
+const NOT_DELETED: &str = "Not deleted.";
+
+/// What to say, from pkexec's exit code. The helper's last words go to the
+/// log, without paths.
+fn why(code: Option<i32>, stderr: &[u8], fallback: &str, not_done: &str) -> String {
     match code {
         Some(126) => "Not authorized, so nothing was done.".into(),
         Some(127) => {
@@ -43,10 +54,21 @@ fn why(code: Option<i32>, stderr: &[u8], fallback: &str) -> String {
         }
         _ => {
             let said = String::from_utf8_lossy(stderr);
-            let last = said.trim().lines().last().unwrap_or(fallback).to_string();
-            format!("The administrator step failed: {last}")
+            let last = said.trim().lines().last().unwrap_or(fallback);
+            say!(
+                "{} administrator step failed: {}",
+                clock(),
+                without_paths(last)
+            );
+            not_done.into()
         }
     }
+}
+
+fn without_paths(line: &str) -> String {
+    let words = line.split(' ');
+    let kept = words.map(|w| if w.contains('/') { "<path>" } else { w });
+    kept.collect::<Vec<_>>().join(" ")
 }
 
 /// Consecutive failed reads of the helper's stderr before giving up on it.
@@ -134,11 +156,14 @@ pub fn scan(root: &Path, progress: &ScanProgress) -> Result<(Tree, Duration), St
         let tree = Tree::read_from(&mut BufReader::with_capacity(1 << 20, stdout));
         (tree, said.join().unwrap_or_default())
     });
-    let status = child.wait().map_err(|e| e.to_string())?;
+    let status = child.wait().map_err(|e| {
+        say!("{} administrator scan: {e}", clock());
+        NOT_READ.to_string()
+    })?;
     match (tree, status.code()) {
         (Ok(tree), Some(0)) => Ok((tree, started.elapsed())),
-        (Err(e), code) => Err(why(code, &said, &e.to_string())),
-        (Ok(_), code) => Err(why(code, &said, "it ended early")),
+        (Err(e), code) => Err(why(code, &said, &e.to_string(), NOT_READ)),
+        (Ok(_), code) => Err(why(code, &said, "it ended early", NOT_READ)),
     }
 }
 
@@ -163,19 +188,22 @@ pub fn remove(targets: &[Target]) -> Answers {
     let _ = writer.join();
     let out = match child.wait_with_output() {
         Ok(o) => o,
-        Err(e) => return (answers, Some(e.to_string())),
+        Err(e) => {
+            say!("{} administrator removal: {e}", clock());
+            return (answers, Some(NOT_DELETED.into()));
+        }
     };
     let error = match (broken, out.status.code()) {
         (None, Some(0)) => None,
-        (Some(e), code) => Some(why(code, &out.stderr, &e.to_string())),
-        (None, code) => Some(why(code, &out.stderr, "it ended early")),
+        (Some(e), code) => Some(why(code, &out.stderr, &e.to_string(), NOT_DELETED)),
+        (None, code) => Some(why(code, &out.stderr, "it ended early", NOT_DELETED)),
     };
     (answers, error)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{drain_stderr, why, ScanProgress};
+    use super::{drain_stderr, why, without_paths, ScanProgress, NOT_DELETED, NOT_READ};
     use std::sync::atomic::Ordering::Relaxed;
 
     #[test]
@@ -250,16 +278,19 @@ mod tests {
 
     #[test]
     fn pkexec_exit_codes_read_as_plain_reasons() {
-        assert!(why(Some(126), b"", "").starts_with("Not authorized"));
-        assert!(why(Some(127), b"", "").contains("password"));
-        let e = why(Some(1), b"warming up\ndspace-remove: too many items\n", "x");
-        assert_eq!(
-            e,
-            "The administrator step failed: dspace-remove: too many items"
+        assert!(why(Some(126), b"", "", "").starts_with("Not authorized"));
+        assert!(why(Some(127), b"", "", "").contains("password"));
+        let e = why(
+            Some(1),
+            b"warming up\ndspace-remove: too many items\n",
+            "x",
+            NOT_DELETED,
         );
+        assert_eq!(e, NOT_DELETED);
+        assert_eq!(why(None, b"", "it ended early", NOT_READ), NOT_READ);
         assert_eq!(
-            why(None, b"", "it ended early"),
-            "The administrator step failed: it ended early"
+            without_paths("cannot open /home/ada/x: denied"),
+            "cannot open <path> denied"
         );
     }
 }
