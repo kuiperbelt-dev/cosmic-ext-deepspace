@@ -36,9 +36,7 @@ pub use dupes::{Dupes, FileCopy};
 pub use estimate::{
     choose_expected, expected_for, fraction, left_text, Basis, Expected, Remaining,
 };
-pub use event::{
-    event_to_line, line_to_event, parse_progress_line, progress_line, Node, NodeKind, ScanEvent,
-};
+pub use event::{event_to_line, parse_progress_line, progress_line, Node, NodeKind, ScanEvent};
 pub use find::{largest_files, search, FileFilter};
 pub use format::format_size;
 pub use history::{changes, Change, Snapshot};

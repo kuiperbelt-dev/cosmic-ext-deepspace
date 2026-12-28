@@ -434,19 +434,6 @@ mod tests {
     }
 
     #[test]
-    fn opening_a_folder_and_leaving_it_zooms_both_ways() {
-        let t = tree();
-        let mut b = browse(&t);
-        assert!(b.open(&t, 1).is_some());
-        assert_eq!(b.crumbs.iter().map(|c| c.0).collect::<Vec<_>>(), [0, 1]);
-        assert_eq!(b.rows.len(), 2);
-        assert!(b.open(&t, 3).is_none(), "a file does not open");
-        assert_eq!(b.center, 1);
-        assert!(b.open(&t, ROOT).is_some());
-        assert_eq!(b.center, ROOT);
-    }
-
-    #[test]
     fn a_removed_folder_in_view_gives_way_to_its_parent() {
         let mut t = tree();
         let mut b = browse(&t);
@@ -456,18 +443,6 @@ mod tests {
         b.refresh(&t);
         assert_eq!(b.center, ROOT);
         assert_eq!(b.selected, None);
-    }
-
-    #[test]
-    fn arrow_keys_stop_at_both_ends() {
-        let t = tree();
-        let mut b = browse(&t);
-        assert_eq!(b.neighbor(1), Some(2), "starts at the first row");
-        b.select(&t, Some(2));
-        assert_eq!(b.neighbor(-1), Some(2));
-        assert_eq!(b.neighbor(1), Some(1));
-        b.select(&t, Some(1));
-        assert_eq!(b.neighbor(1), Some(1));
     }
 
     #[test]

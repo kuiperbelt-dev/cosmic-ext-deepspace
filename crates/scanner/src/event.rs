@@ -51,15 +51,11 @@ pub enum ScanEvent {
 
 /// Serialize one event as a JSON line. Wire limitation: non-UTF-8 paths
 /// serialize lossily (serde_json's PathBuf handling uses `to_string_lossy`)
-/// and therefore do not round-trip through [`line_to_event`].
+/// and therefore do not read back as they were.
 pub fn event_to_line(ev: &ScanEvent) -> String {
     let mut s = serde_json::to_string(ev).expect("ScanEvent is always serializable");
     s.push('\n');
     s
-}
-
-pub fn line_to_event(line: &str) -> Option<ScanEvent> {
-    serde_json::from_str(line).ok()
 }
 
 /// The line `dspace-scan --tree --progress` writes to stderr while it walks.
@@ -70,41 +66,4 @@ pub fn progress_line(entries: u64) -> String {
 /// The entry count of a [`progress_line`], `None` for any other line.
 pub fn parse_progress_line(line: &str) -> Option<u64> {
     line.trim_end().strip_prefix("progress ")?.parse().ok()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn round_trips() {
-        let evs = vec![
-            ScanEvent::Node(Node {
-                path: "/a".into(),
-                size: 1,
-                kind: NodeKind::Dir,
-                entries: 2,
-                mtime: 0,
-            }),
-            ScanEvent::Progress(Progress {
-                entries_seen: 1,
-                bytes_seen: 1,
-                current_path: "/a".into(),
-            }),
-            ScanEvent::Done(Done {
-                total: 1,
-                entries: 1,
-                elapsed_secs: 0.0,
-            }),
-            ScanEvent::Error(ScanError {
-                path: "/b".into(),
-                message: "boom".into(),
-            }),
-        ];
-        for ev in evs {
-            let line = event_to_line(&ev);
-            assert_eq!(line_to_event(line.trim_end()), Some(ev));
-        }
-        assert_eq!(line_to_event("not json"), None);
-    }
 }

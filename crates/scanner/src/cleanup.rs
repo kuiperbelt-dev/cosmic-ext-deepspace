@@ -721,6 +721,12 @@ mod tests {
         let tree = w.tree();
         let mut dirs = CleanupDirs::for_home(h, UID);
         dirs.downloads = Some(h.join(".cache/app/dl"));
+        // What the removal compares again just before it deletes.
+        let old = tree.find(&h.join(".cache/app/dl/old.iso")).unwrap();
+        let mtime = NOW - 100 * DAY;
+        assert_eq!(age_checked(&tree, &dirs, old), Some(mtime));
+        let seen = file_seen(&tree, old).unwrap();
+        assert_eq!((seen.size, u64::from(seen.mtime)), (1, mtime));
         let mut got: Vec<_> = cleanup(&tree, &dirs, NOW)
             .iter()
             .map(|i| tree.path(i.id).strip_prefix(h).unwrap().to_path_buf())
@@ -756,6 +762,10 @@ mod tests {
         write(&home, ".local/share/Trash/files/a", "1");
         write(&home, ".local/share/Trash/info/a.trashinfo", "1");
         write(&home, ".local/share/Other/keep", "1");
+        // The user's own files beside the package caches.
+        write(&home, "go/src/mine.go", "1");
+        write(&home, ".cargo/bin/tool", "1");
+        write(&home, ".gradle/wrapper/w", "1");
         write(&disk, ".Trash-4242/files/b", "1");
         write(&disk, ".Trash-4243/files/c", "1");
         write(&disk, ".Trash/4242/files/d", "1");

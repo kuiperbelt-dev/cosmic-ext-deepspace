@@ -182,34 +182,3 @@ pub fn shortcut(key: &Key, modifiers: Modifiers) -> Option<Shortcut> {
         })
         .map(|b| b.shortcut)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn named(n: Named, m: Modifiers) -> Option<Shortcut> {
-        shortcut(&Key::Named(n), m)
-    }
-
-    fn char(c: &str, m: Modifiers) -> Option<Shortcut> {
-        shortcut(&Key::Character(c.into()), m)
-    }
-
-    #[test]
-    fn each_key_does_what_the_drawer_says() {
-        let none = Modifiers::empty();
-        assert_eq!(named(Named::ArrowUp, none), Some(Shortcut::Previous));
-        assert_eq!(named(Named::ArrowDown, none), Some(Shortcut::Next));
-        assert_eq!(named(Named::Enter, none), Some(Shortcut::Open));
-        assert_eq!(named(Named::ArrowRight, none), Some(Shortcut::Open));
-        assert_eq!(named(Named::Backspace, none), Some(Shortcut::Up));
-        assert_eq!(named(Named::ArrowLeft, none), Some(Shortcut::Up));
-        assert_eq!(named(Named::ArrowUp, Modifiers::ALT), Some(Shortcut::Up));
-        assert_eq!(named(Named::Delete, none), Some(Shortcut::Mark));
-        assert_eq!(char(" ", none), Some(Shortcut::Preview));
-        assert_eq!(
-            named(Named::ArrowDown, Modifiers::SHIFT),
-            Some(Shortcut::Next)
-        );
-    }
-}

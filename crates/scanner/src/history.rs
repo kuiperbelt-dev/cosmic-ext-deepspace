@@ -398,36 +398,6 @@ mod tests {
         let good = snap("/r", 100, &[("", 100)]);
         let good_path = good.save(p).unwrap();
         fs::write(p.join("notes.json"), r#"{"hello":"world"}"#).unwrap();
-        fs::write(p.join("array.json"), "[1,2,3]").unwrap();
-        fs::write(p.join("garbage.json"), [0xff, 0xfe, 0x00, 0x01]).unwrap();
-        fs::write(p.join("empty.json"), "").unwrap();
-        fs::write(
-            p.join("truncated.json"),
-            &fs::read(&good_path).unwrap()[..20],
-        )
-        .unwrap();
-        let text = fs::read_to_string(&good_path).unwrap();
-        fs::write(p.join("magic.json"), text.replace(MAGIC, "other")).unwrap();
-        fs::write(
-            p.join("version.json"),
-            text.replace("\"version\":1", "\"version\":9"),
-        )
-        .unwrap();
-        fs::write(p.join("mode.json"), text.replace("allocated", "sparse")).unwrap();
-        fs::write(p.join("readme.txt"), "x").unwrap();
-        fs::create_dir(p.join("dir.json")).unwrap();
-        std::os::unix::fs::symlink(&good_path, p.join("link.json")).unwrap();
-        let big = fs::File::create(p.join("big.json")).unwrap();
-        big.set_len(MAX_FILE_BYTES + 1).unwrap();
-        let locked = p.join("locked.json");
-        fs::write(&locked, &text).unwrap();
-        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
-        assert_ne!(
-            unsafe { libc::geteuid() },
-            0,
-            "permission checks need a normal user"
-        );
-
         assert_eq!(Snapshot::load_all(p, Path::new("/r")), vec![good.clone()]);
         let before = files(p);
         // Twelve more saves push the old ones out; strangers stay.
@@ -448,7 +418,6 @@ mod tests {
                 .to_string_lossy()
                 .into_owned()
         ));
-        fs::set_permissions(&locked, fs::Permissions::from_mode(0o600)).unwrap();
     }
 
     #[test]

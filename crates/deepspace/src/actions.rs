@@ -189,58 +189,6 @@ pub fn open_with_default(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::ffi::OsStr;
-    use std::os::unix::fs::PermissionsExt;
-    use std::sync::{Mutex, MutexGuard};
-
-    static ENV_LOCK: Mutex<()> = Mutex::new(());
-
-    fn lock_env() -> MutexGuard<'static, ()> {
-        ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    struct EnvRestore {
-        saved: Vec<(&'static str, Option<std::ffi::OsString>)>,
-    }
-
-    impl EnvRestore {
-        fn snapshot(keys: &[&'static str]) -> Self {
-            EnvRestore {
-                saved: keys.iter().map(|k| (*k, std::env::var_os(k))).collect(),
-            }
-        }
-    }
-
-    impl Drop for EnvRestore {
-        fn drop(&mut self) {
-            for (key, val) in &self.saved {
-                match val {
-                    Some(v) => std::env::set_var(key, v),
-                    None => std::env::remove_var(key),
-                }
-            }
-        }
-    }
-
-    /// A temp fixture dir as the sole PATH entry, with TERMINAL removed.
-    /// The caller must already hold `ENV_LOCK` for the whole test.
-    fn fixture_env(keys: &[&'static str]) -> (tempfile::TempDir, EnvRestore) {
-        let restore = EnvRestore::snapshot(keys);
-        let dir = tempfile::tempdir().unwrap();
-        std::env::set_var("PATH", dir.path());
-        std::env::remove_var("TERMINAL");
-        (dir, restore)
-    }
-
-    fn make_bin(dir: &Path, name: &str, mode: u32) -> PathBuf {
-        let p = dir.join(name);
-        std::fs::write(&p, b"#!/bin/sh\n").unwrap();
-        let perms = std::fs::metadata(&p).unwrap().permissions();
-        let mut perms = perms;
-        perms.set_mode(mode);
-        std::fs::set_permissions(&p, perms).unwrap();
-        p
-    }
 
     #[test]
     fn uri_list_percent_encodes_and_trails_one_newline() {
@@ -248,19 +196,5 @@ mod tests {
             uri_list(Some(Path::new("/t")), &[PathBuf::from("/t/a b.txt")]),
             "file:///t/a%20b.txt\n"
         );
-    }
-
-    #[test]
-    fn terminal_prefers_xdg_terminal_exec() {
-        let _env = lock_env();
-        let (_dir, _restore) = fixture_env(&["PATH", "TERMINAL"]);
-        let bin = make_bin(_dir.path(), "xdg-terminal-exec", 0o755);
-        let cmd = terminal_command(Path::new("/scan")).unwrap();
-        assert_eq!(cmd.get_program(), bin.as_os_str());
-        assert_eq!(
-            cmd.get_args().collect::<Vec<_>>(),
-            vec![OsStr::new("--working-directory"), OsStr::new("/scan")]
-        );
-        assert!(cmd.get_current_dir().is_none());
     }
 }

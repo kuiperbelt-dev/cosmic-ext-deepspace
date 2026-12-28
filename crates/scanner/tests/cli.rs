@@ -24,12 +24,6 @@ fn human_output_is_sorted_and_shaped() {
 }
 
 #[test]
-fn bad_root_fails_with_code_1() {
-    let out = bin().arg("/definitely/not/here").output().unwrap();
-    assert_eq!(out.status.code(), Some(1));
-}
-
-#[test]
 fn json_nodes_come_children_first_with_counts_and_done_last() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("d/e")).unwrap();

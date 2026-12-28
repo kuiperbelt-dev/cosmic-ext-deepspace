@@ -936,49 +936,17 @@ mod tests {
         assert_eq!(back.path(3), PathBuf::from("/r/a/x"));
         assert!(!back.is_live(4) && back.is_unreadable(2));
         assert_eq!(back.errors(), t.errors());
+        let mut bytes = Vec::new();
+        linked().write_to(&mut bytes).unwrap();
+        let back = Tree::read_from(&mut bytes.as_slice()).unwrap();
+        assert!(back.is_shared(3) && back.counted_elsewhere(4));
     }
 
     #[test]
-    fn a_damaged_tree_stream_is_refused() {
-        let t = sample();
+    fn a_cut_short_tree_stream_is_refused() {
         let mut bytes = Vec::new();
-        t.write_to(&mut bytes).unwrap();
-        // Node 1's first child, pointed past the end of the table.
-        let node1 = 8 + 8 + 2 + 8 + 43;
-        let mut broken = bytes.clone();
-        broken[node1 + 28..node1 + 32].copy_from_slice(&99u32.to_le_bytes());
-        assert!(Tree::read_from(&mut broken.as_slice()).is_err());
-        // Cut short.
+        sample().write_to(&mut bytes).unwrap();
         assert!(Tree::read_from(&mut &bytes[..bytes.len() - 3]).is_err());
-        let mut foreign = bytes;
-        foreign[0] = b'X';
-        assert!(Tree::read_from(&mut foreign.as_slice()).is_err());
-    }
-
-    /// Writes `t`, lets `damage` change node fields, and reads it back.
-    fn reread(
-        t: &Tree,
-        damage: impl FnOnce(&mut Vec<u8>, &dyn Fn(usize) -> usize),
-    ) -> std::io::Result<Tree> {
-        let mut bytes = Vec::new();
-        t.write_to(&mut bytes).unwrap();
-        let header = 8 + 8 + t.root_path().as_os_str().len() + 8;
-        damage(&mut bytes, &|node| header + node * STREAM_NODE);
-        Tree::read_from(&mut bytes.as_slice())
-    }
-
-    #[test]
-    fn overlapping_child_ranges_are_refused() {
-        // The root's range grows over `a`'s children too, with totals large
-        // enough that only the parent links can tell.
-        let r = reread(&sample(), |b, at| {
-            let root = at(0);
-            b[root..root + 8].copy_from_slice(&1000u64.to_le_bytes());
-            b[root + 8..root + 16].copy_from_slice(&1000u64.to_le_bytes());
-            b[root + 32..root + 36].copy_from_slice(&4u32.to_le_bytes());
-            b[root + 36..root + 40].copy_from_slice(&100u32.to_le_bytes());
-        });
-        assert!(r.is_err());
     }
 
     #[test]

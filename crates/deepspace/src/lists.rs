@@ -601,6 +601,8 @@ mod tests {
         let docs = l.types.iter().find(|s| s.category == Category::Documents);
         assert_eq!(docs.map(|s| s.files), Some(350));
         assert_eq!(names(&l.old), ["big.zip"]);
+        let soon = build(&t, Mode::default(), &dirs, YEAR, &PageFilters::default());
+        assert!(soon.old.is_empty(), "not a year old yet");
     }
 
     #[test]
