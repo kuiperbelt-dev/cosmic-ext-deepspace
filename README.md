@@ -29,7 +29,15 @@ If you'd rather not add it, download the `.deb` from the [releases page](https:/
 sudo apt install ./cosmic-ext-deepspace_*_amd64.deb
 ```
 
-It's for Pop!_OS, Ubuntu 24.04 or newer, and Debian 13, on 64-bit Intel and AMD processors. Deepspace is made for COSMIC.
+On Fedora:
+
+```sh
+sudo curl -Lo /etc/yum.repos.d/kuiperbelt.repo \
+  https://dnf.kuiperbelt.dev/kuiperbelt.repo
+sudo dnf install cosmic-ext-deepspace
+```
+
+It's for Pop!_OS, Ubuntu 24.04 or newer, Debian 13, and Fedora 44 and 45, on 64-bit Intel and AMD processors. Deepspace is made for COSMIC.
 
 If you also install [Previewer](https://github.com/kuiperbelt-dev/cosmic-ext-previewer), you can look into a file before you delete it.
 
