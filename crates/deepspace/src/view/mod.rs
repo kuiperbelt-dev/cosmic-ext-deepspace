@@ -91,6 +91,11 @@ pub(crate) fn thousands(n: u64) -> String {
 /// Below this window width the header has no room for the way back to the start page; the File menu has it.
 const HOME_BUTTON: f32 = 650.0;
 
+/// The header is 32 px high at every density, which a stock icon button's padding overflows at spacious.
+fn header_icon<'a>(name: &'static str) -> button::IconButton<'a, Message> {
+    button::icon(icon::from_name(name)).padding(theme::spacing().space_xxs.min(8))
+}
+
 pub(crate) fn header_start(app: &App) -> Vec<Element<'_, Message>> {
     let mut v = Vec::with_capacity(3);
     if app.walk.is_some() {
@@ -104,7 +109,7 @@ pub(crate) fn header_start(app: &App) -> Vec<Element<'_, Message>> {
     v.push(menu_bar(app));
     if app.walk.is_some() && app.window_w >= HOME_BUTTON {
         v.push(tip(
-            button::icon(icon::from_name("go-home-symbolic")).on_press(Message::ShowStart),
+            header_icon("go-home-symbolic").on_press(Message::ShowStart),
             "Choose another folder",
         ));
     }
@@ -143,12 +148,12 @@ pub(crate) fn header_end(app: &App) -> Vec<Element<'_, Message>> {
     if app.walk.is_some() {
         v.push(if app.scanning() {
             tip(
-                button::icon(icon::from_name("process-stop-symbolic")).on_press(Message::StopScan),
+                header_icon("process-stop-symbolic").on_press(Message::StopScan),
                 "Stop the scan",
             )
         } else {
             tip(
-                button::icon(icon::from_name("view-refresh-symbolic")).on_press(Message::Rescan),
+                header_icon("view-refresh-symbolic").on_press(Message::Rescan),
                 "Scan again",
             )
         });
@@ -226,10 +231,35 @@ fn page(app: &App) -> Element<'_, Message> {
     // The toolkit puts a message at the foot of the window: keep the bars above it.
     let bars = app.note.is_some() || !app.marks.is_empty();
     if let Some(lines) = app.toast_lines.filter(|_| bars) {
-        let height = 48.0 + 20.0 * f32::from(lines);
+        let height = f32::from(theme::spacing().space_xl) + 20.0 * f32::from(lines);
         col = col.push(widget::space::vertical().height(Length::Fixed(height)));
     }
     col.height(Length::Fill).into()
+}
+
+/// A check box that takes clicks on a place as high as a button and no narrower than 24, also
+/// beside its mark. Without `on_press` it takes none.
+pub(crate) fn check_place<'a>(
+    check: impl Into<Element<'a, Message>>,
+    on_press: Option<Message>,
+) -> Element<'a, Message> {
+    let height = f32::from(theme::spacing().space_l.max(24));
+    let place = container(check)
+        .center_x(Length::Fixed(24.0))
+        .center_y(Length::Fixed(height));
+    match on_press {
+        Some(message) => mouse_area(place).on_press(message).into(),
+        None => place.into(),
+    }
+}
+
+/// Selects the item for deleting, or takes it off.
+pub(crate) fn marking(id: scanner::tree::NodeId, on: bool) -> Message {
+    if on {
+        Message::Mark(id)
+    } else {
+        Message::Unmark(id)
+    }
 }
 
 /// The corners of rows and cards, as the desktop's theme has them.

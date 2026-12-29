@@ -15,7 +15,7 @@ pub(crate) fn browse(app: &App) -> Element<'_, Message> {
                 let top = row::with_capacity(2)
                     .align_y(Alignment::Center)
                     .push(
-                        container(crumbs(app, size.width - beside - BESIDE_CRUMBS))
+                        container(crumbs(app, size.width - beside - beside_crumbs()))
                             .width(Length::Fill),
                     )
                     .push(chart_switch(app));
@@ -144,7 +144,9 @@ pub(crate) fn sidebar(app: &App, over: bool) -> Element<'_, Message> {
 }
 
 /// About what the chart switch, the up button and the margins take.
-const BESIDE_CRUMBS: f32 = 130.0;
+fn beside_crumbs() -> f32 {
+    3.0 * f32::from(theme::spacing().space_l) + 34.0
+}
 
 /// What a path of these names shows in `room` pixels: how many leading
 /// folders are left out, and the names of the rest. The open folder, the
@@ -152,15 +154,16 @@ const BESIDE_CRUMBS: f32 = 130.0;
 fn path_line(names: &[&str], room: f32) -> (usize, Vec<String>) {
     // A character, and what a part takes besides: padding and the arrow.
     const CHAR: f32 = 7.0;
-    const PART: f32 = 44.0;
+    // A text button's sides and the arrow after it.
+    let part = f32::from(2 * theme::spacing().space_s) + 12.0;
     let Some((open, above)) = names.split_last() else {
         return (0, Vec::new());
     };
-    let width = |name: &str| name.chars().count() as f32 * CHAR + PART;
+    let width = |name: &str| name.chars().count() as f32 * CHAR + part;
     let total = |skip: usize, max: usize| {
         let earlier = above.iter().skip(skip);
         let earlier: f32 = earlier.map(|n| width(&shortened(n, max))).sum();
-        let left_out = if skip > 0 { PART } else { 0.0 };
+        let left_out = if skip > 0 { part } else { 0.0 };
         earlier + left_out + width(open)
     };
     let mut max = 24;
@@ -171,7 +174,7 @@ fn path_line(names: &[&str], room: f32) -> (usize, Vec<String>) {
     while skip < above.len() && total(skip, max) > room {
         skip += 1;
     }
-    let fits = (((room - PART * 2.0) / CHAR) as usize).max(8);
+    let fits = (((room - part * 2.0) / CHAR) as usize).max(8);
     let mut shown: Vec<String> = above[skip..].iter().map(|n| shortened(n, max)).collect();
     shown.push(shortened(open, fits));
     (skip, shown)

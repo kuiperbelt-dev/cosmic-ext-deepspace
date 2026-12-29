@@ -208,13 +208,10 @@ pub(crate) fn file_list_of<'a>(
         let line = row::with_capacity(3)
             .spacing(sp.space_s)
             .align_y(Alignment::Center)
-            .push(widget::checkbox(marked).on_toggle(move |on| {
-                if on {
-                    Message::Mark(id)
-                } else {
-                    Message::Unmark(id)
-                }
-            }))
+            .push(check_place(
+                widget::checkbox(marked).on_toggle(move |on| marking(id, on)),
+                Some(marking(id, !marked)),
+            ))
             .push(
                 column::with_capacity(2)
                     .push(one_line(text::body(r.name.as_str())))
