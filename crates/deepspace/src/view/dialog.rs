@@ -51,7 +51,10 @@ fn starts_on<'a>(b: button::TextButton<'a, Message>) -> Element<'a, Message> {
 
 /// The height of the review's list, whatever is ticked in it.
 fn list_height(r: &Review) -> Length {
-    Length::Fixed((r.items.len() as f32 * 44.0).clamp(44.0, 320.0))
+    let sp = theme::spacing();
+    // A name over a caption, and the gap to the next item.
+    let row = 38.0 + f32::from((sp.space_xxxs + sp.space_xxs) / 2);
+    Length::Fixed((r.items.len() as f32 * row).clamp(row, 320.0))
 }
 
 /// An item's name over `sub`, with its size.
@@ -111,10 +114,11 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                     None => label(folder(&it.target.path)),
                 };
                 let mut cb = widget::checkbox(it.keep);
-                if it.refused.is_none() {
+                let toggle = it.refused.is_none().then_some(Message::ReviewToggle(i));
+                if toggle.is_some() {
                     cb = cb.on_toggle(move |_| Message::ReviewToggle(i));
                 }
-                list = list.push(item_row(Some(cb.into()), it, sub));
+                list = list.push(item_row(Some(check_place(cb, toggle)), it, sub));
             }
             let movable = r.acting(Removal::Trash).count();
             let chosen = r.chosen().count();
@@ -326,9 +330,11 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                     "Your account isn't allowed to remove these. With the administrator \
                      password they are deleted permanently: {size}, not moved to the Trash."
                 ))
-                .control(widget::scrollable(list).height(Length::Fixed(
-                    (denied.len() as f32 * 28.0).clamp(28.0, 240.0),
-                )))
+                .control(widget::scrollable(list).height(Length::Fixed({
+                    // One line of body text and the gap to the next.
+                    let row = 21.0 + f32::from(sp.space_xxs);
+                    (denied.len() as f32 * row).clamp(row, 240.0)
+                })))
                 .primary_action(
                     button::destructive("Delete permanently").on_press(Message::ReviewAdminGo),
                 )

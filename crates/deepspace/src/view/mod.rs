@@ -226,10 +226,35 @@ fn page(app: &App) -> Element<'_, Message> {
     // The toolkit puts a message at the foot of the window: keep the bars above it.
     let bars = app.note.is_some() || !app.marks.is_empty();
     if let Some(lines) = app.toast_lines.filter(|_| bars) {
-        let height = 48.0 + 20.0 * f32::from(lines);
+        let height = f32::from(theme::spacing().space_xl) + 20.0 * f32::from(lines);
         col = col.push(widget::space::vertical().height(Length::Fixed(height)));
     }
     col.height(Length::Fill).into()
+}
+
+/// A check box that takes clicks on a place as high as a button and no narrower than 24, also
+/// beside its mark. Without `on_press` it takes none.
+pub(crate) fn check_place<'a>(
+    check: impl Into<Element<'a, Message>>,
+    on_press: Option<Message>,
+) -> Element<'a, Message> {
+    let height = f32::from(theme::spacing().space_l.max(24));
+    let place = container(check)
+        .center_x(Length::Fixed(24.0))
+        .center_y(Length::Fixed(height));
+    match on_press {
+        Some(message) => mouse_area(place).on_press(message).into(),
+        None => place.into(),
+    }
+}
+
+/// Selects the item for deleting, or takes it off.
+pub(crate) fn marking(id: scanner::tree::NodeId, on: bool) -> Message {
+    if on {
+        Message::Mark(id)
+    } else {
+        Message::Unmark(id)
+    }
 }
 
 /// The corners of rows and cards, as the desktop's theme has them.

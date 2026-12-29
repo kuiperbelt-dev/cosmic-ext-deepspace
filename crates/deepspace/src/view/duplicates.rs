@@ -174,13 +174,9 @@ fn copy_row<'a>(
     let (marked, blocked) = (view.marked, view.blocked);
     let selected = app.browse.selected.as_ref().is_some_and(|d| d.id == r.id);
     let id = r.id;
-    let boxed = widget::checkbox(marked).on_toggle_maybe((!blocked).then_some(move |on| {
-        if on {
-            Message::Mark(id)
-        } else {
-            Message::Unmark(id)
-        }
-    }));
+    let mark =
+        widget::checkbox(marked).on_toggle_maybe((!blocked).then_some(move |on| marking(id, on)));
+    let boxed = check_place(mark, (!blocked).then(|| marking(id, !marked)));
     let when = date(r.mtime).unwrap_or_default();
     let when = if oldest {
         format!("{when} · oldest")
