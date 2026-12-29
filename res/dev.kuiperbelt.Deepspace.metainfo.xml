@@ -7,7 +7,7 @@
   <project_license>GPL-3.0-or-later</project_license>
 
   <name>Deepspace</name>
-  <summary>Disk usage viewer for the COSMIC™ desktop</summary>
+  <summary>See what’s filling your disk and clean it up</summary>
 
   <developer id="io.github.prestonbrown">
     <name>Preston Brown</name>
