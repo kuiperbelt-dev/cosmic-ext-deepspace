@@ -91,6 +91,11 @@ pub(crate) fn thousands(n: u64) -> String {
 /// Below this window width the header has no room for the way back to the start page; the File menu has it.
 const HOME_BUTTON: f32 = 650.0;
 
+/// The header is 32 px high at every density, which a stock icon button's padding overflows at spacious.
+fn header_icon<'a>(name: &'static str) -> button::IconButton<'a, Message> {
+    button::icon(icon::from_name(name)).padding(theme::spacing().space_xxs.min(8))
+}
+
 pub(crate) fn header_start(app: &App) -> Vec<Element<'_, Message>> {
     let mut v = Vec::with_capacity(3);
     if app.walk.is_some() {
@@ -104,7 +109,7 @@ pub(crate) fn header_start(app: &App) -> Vec<Element<'_, Message>> {
     v.push(menu_bar(app));
     if app.walk.is_some() && app.window_w >= HOME_BUTTON {
         v.push(tip(
-            button::icon(icon::from_name("go-home-symbolic")).on_press(Message::ShowStart),
+            header_icon("go-home-symbolic").on_press(Message::ShowStart),
             "Choose another folder",
         ));
     }
@@ -143,12 +148,12 @@ pub(crate) fn header_end(app: &App) -> Vec<Element<'_, Message>> {
     if app.walk.is_some() {
         v.push(if app.scanning() {
             tip(
-                button::icon(icon::from_name("process-stop-symbolic")).on_press(Message::StopScan),
+                header_icon("process-stop-symbolic").on_press(Message::StopScan),
                 "Stop the scan",
             )
         } else {
             tip(
-                button::icon(icon::from_name("view-refresh-symbolic")).on_press(Message::Rescan),
+                header_icon("view-refresh-symbolic").on_press(Message::Rescan),
                 "Scan again",
             )
         });
