@@ -142,8 +142,10 @@ fn terminal_cmd(stem: &str, bin: PathBuf, dir: &Path) -> Command {
 /// session bus) fall back to `xdg-open` on the parent directory.
 pub async fn reveal_in_file_manager(path: &Path) {
     if show_items(path).await.is_err() {
-        let now = crate::app::clock();
-        say!("{now} FileManager1 ShowItems failed; opening the folder with xdg-open");
+        cosmic_ext_log::debug!(
+            "reveal-fallback",
+            "FileManager1 ShowItems failed; opening the folder with xdg-open"
+        );
         let target = path.parent().unwrap_or(path);
         if let Err(e) = Command::new("xdg-open")
             .arg(target)
@@ -151,9 +153,9 @@ pub async fn reveal_in_file_manager(path: &Path) {
             .stderr(Stdio::null())
             .spawn()
         {
-            say!(
-                "{} xdg-open fallback failed: {}",
-                crate::app::clock(),
+            cosmic_ext_log::error!(
+                "open-folder-failed",
+                "The folder could not be opened: {}",
                 e.kind()
             );
         }

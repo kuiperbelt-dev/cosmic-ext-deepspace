@@ -21,6 +21,7 @@ fn caller_home() -> Result<PathBuf, String> {
 }
 
 fn main() {
+    cosmic_ext_log::start_quietly("dspace-remove", env!("CARGO_PKG_VERSION"));
     let home = match caller_home() {
         Ok(h) => h,
         Err(e) => {

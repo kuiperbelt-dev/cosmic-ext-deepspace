@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 # Menus, drawer, sidebar, search box and empty page, the same in every app (vendor/README.md).
 cosmic-ext-parts = { path = "../../vendor/cosmic-ext-parts" }
+cosmic-ext-log = { path = "../../vendor/cosmic-ext-parts/log" }
 # Takes along what went by the app's earlier ID.
 cosmic-ext-new-id = { path = "../../vendor/cosmic-ext-parts/new-id" }
 scanner = { path = "../scanner" }

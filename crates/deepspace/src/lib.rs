@@ -1,8 +1,5 @@
 #![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
 
-#[macro_use]
-#[path = "../../scanner/src/say.rs"]
-mod say;
 pub mod actions;
 pub mod admin;
 pub mod app;
@@ -41,6 +38,10 @@ pub fn keep_default_app() {
         return;
     };
     if let Err(e) = cosmic_ext_new_id::rename_default_app(&config, OLD_APP_ID, APP_ID) {
-        say!("{} default app not taken over: {}", app::clock(), e.kind());
+        cosmic_ext_log::warning!(
+            "default-app-not-carried",
+            "The default app of the earlier version was not taken over: {}",
+            e.kind()
+        );
     }
 }
