@@ -36,8 +36,8 @@ pub async fn show(path: PathBuf) -> Result<(), String> {
     let uri = crate::actions::file_uri(&path);
     match tokio::time::timeout(TIMEOUT, call_service(&uri)).await {
         Ok(Ok(())) => return Ok(()),
-        Ok(Err(_)) => say!("{} preview service failed", crate::app::clock()),
-        Err(_) => say!("{} preview service: no answer", crate::app::clock()),
+        Ok(Err(_)) => cosmic_ext_log::debug!("preview-fallback", "preview service failed"),
+        Err(_) => cosmic_ext_log::debug!("preview-fallback", "preview service: no answer"),
     }
     start_program(&path).map_err(|_| {
         "Previews need the Previewer app (cosmic-ext-previewer), which isn't installed".into()

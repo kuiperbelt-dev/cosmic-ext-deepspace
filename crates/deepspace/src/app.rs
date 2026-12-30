@@ -420,7 +420,7 @@ impl App {
                         format!("You don't have permission to scan {}.", path.display())
                     }
                     kind => {
-                        say!("{} scan failed: {kind}", clock());
+                        cosmic_ext_log::error!("scan-failed", "The scan failed: {kind}");
                         format!("Can't scan {}.", path.display())
                     }
                 });
@@ -457,7 +457,11 @@ impl App {
         {
             recents::push_recent(&mut self.recents, walk.tree().root_path());
             if let Err(e) = recents::save(&self.recents) {
-                say!("{} recent folders not saved: {}", clock(), e.kind());
+                cosmic_ext_log::warning!(
+                    "recents-save-failed",
+                    "The recent folders could not be saved: {}",
+                    e.kind()
+                );
             }
             let mode = self.browse.mode;
             self.browse = Browse {
@@ -582,7 +586,11 @@ impl App {
                 })
                 .await;
                 if let Ok(Err(e)) = done {
-                    say!("{} choices not saved: {}", clock(), e.kind());
+                    cosmic_ext_log::error!(
+                        "settings-save-failed",
+                        "The choices could not be saved: {}",
+                        e.kind()
+                    );
                 }
             },
             |()| cosmic::Action::App(Message::Saved),
@@ -809,7 +817,10 @@ impl App {
                 self.review = Some(Review::new(items, &self.home, &mounts));
             }
             Err(e) => {
-                say!("{} list of mounted disks: {e}", clock());
+                cosmic_ext_log::error!(
+                    "disks-unlisted",
+                    "The mounted disks could not be listed: {e}"
+                );
                 self.note = Some("The disks could not be listed.".into());
             }
         }
@@ -948,7 +959,7 @@ impl App {
             .map_or(0, |i| i.size);
         let guard = self.removal_guard();
         let watch = self.watch.clone();
-        say!("{} removing 1 item of {size} bytes ({how:?})", clock());
+        cosmic_ext_log::debug!("removing", "removing 1 item of {size} bytes ({how:?})");
         let unfinished = Unfinished::start();
         Task::perform(
             async move {
@@ -967,7 +978,7 @@ impl App {
     }
 
     fn show_admin_walk(&mut self, walk: Arc<Walk>, root: &Path) -> Task<Message> {
-        say!("{} showing the administrator scan", clock());
+        cosmic_ext_log::debug!("admin-scan", "showing the administrator scan");
         let disks = self.show_walk(walk);
         self.scan_root = Some(root.to_path_buf());
         self.as_admin = true;
@@ -1174,7 +1185,10 @@ impl App {
             Message::Grew(scan_id, grew) => {
                 if scan_id == self.scan_id {
                     if grew.error.is_some() {
-                        say!("{} the scan history could not be used", clock());
+                        cosmic_ext_log::warning!(
+                            "history-unusable",
+                            "The scan history could not be used"
+                        );
                     }
                     self.grew = Some(grew);
                 }
@@ -1341,9 +1355,9 @@ impl App {
                     return Task::none();
                 }
                 let guard = self.removal_guard();
-                say!(
-                    "{} deleting {} items as administrator",
-                    clock(),
+                cosmic_ext_log::debug!(
+                    "removing",
+                    "deleting {} items as administrator",
                     targets.len()
                 );
                 let unfinished = Unfinished::start();
@@ -1354,8 +1368,11 @@ impl App {
                             crate::dupes::remove_guarded(targets, &guard, crate::admin::remove)
                         })
                         .await
-                        .unwrap_or_else(|e| {
-                            say!("{} administrator removal: {e}", clock());
+                        .unwrap_or_else(|_| {
+                            cosmic_ext_log::error!(
+                                "admin-removal-failed",
+                                "The administrator removal stopped on a fault"
+                            );
                             (Vec::new(), Some("Not deleted.".into()))
                         })
                     },
@@ -1364,7 +1381,10 @@ impl App {
             }
             Message::AdminRemoved(result) => {
                 if result.1.is_some() {
-                    say!("{} the administrator removal failed", clock());
+                    cosmic_ext_log::error!(
+                        "admin-removal-failed",
+                        "The administrator removal failed"
+                    );
                 }
                 let Some(r) = &mut self.review else {
                     return Task::none();
@@ -1394,7 +1414,7 @@ impl App {
                 self.admin_progress = progress.clone();
                 let history = recents::state_dir().join("history");
                 let scan_id = self.scan_id;
-                say!("{} administrator scan started", clock());
+                cosmic_ext_log::debug!("admin-scan", "administrator scan started");
                 return Task::perform(
                     async move {
                         tokio::task::spawn_blocking(move || {
@@ -1410,8 +1430,11 @@ impl App {
                                 .map(|(tree, took)| (Arc::new(Walk::finished(tree, took)), root))
                         })
                         .await
-                        .unwrap_or_else(|e| {
-                            say!("{} administrator scan: {e}", clock());
+                        .unwrap_or_else(|_| {
+                            cosmic_ext_log::error!(
+                                "admin-scan-failed",
+                                "The administrator scan stopped on a fault"
+                            );
                             Err("The folder could not be read as administrator.".into())
                         })
                     },
@@ -1426,7 +1449,7 @@ impl App {
                 }
                 match result {
                     Ok((walk, root)) => {
-                        say!("{} administrator scan done", clock());
+                        cosmic_ext_log::debug!("admin-scan", "administrator scan done");
                         // Removal works on ids of the tree on screen, so the
                         // new tree waits for the review to close.
                         if self.review.is_some() {
@@ -1445,7 +1468,7 @@ impl App {
                     } else {
                         "other error"
                     };
-                    say!("{} 1 item not removed: {why}", clock());
+                    cosmic_ext_log::error!("remove-failed", "1 item was not removed: {why}");
                 }
                 let ok = result.is_ok();
                 let partly = result.as_ref().is_err_and(|e| e.partly);
@@ -1708,14 +1731,6 @@ pub(crate) fn mtime_of(path: &Path) -> Option<u64> {
     u64::try_from(md.mtime().clamp(0, i64::from(u32::MAX))).ok()
 }
 
-/// Local time for log lines.
-pub fn clock() -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    format!("[{}.{:03}]", now.as_secs(), now.subsec_millis())
-}
-
 async fn pick_folder() -> Option<PathBuf> {
     use cosmic::dialog::file_chooser::open::Dialog;
     let picked = Dialog::new()
@@ -1941,7 +1956,7 @@ impl Application for App {
         if let Some(t) = &mut self.timing {
             t.worst = t.worst.max(start.elapsed());
             if t.since.elapsed() > Duration::from_millis(500) {
-                say!("{} slowest update {:.2?}", clock(), t.worst);
+                cosmic_ext_log::debug!("timing", "slowest update {:.2?}", t.worst);
                 *t = Timing {
                     worst: Duration::ZERO,
                     since: Instant::now(),

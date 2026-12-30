@@ -9,7 +9,9 @@
 //!
 //! Lines go to systemd's journal through its socket. Where there is none (a Flatpak, another system),
 //! and when standard error is a terminal, they are printed there with their time in UTC. Debug lines
-//! are written only with `KUIPERBELT_LOG=debug`. Nothing here blocks, fails or panics.
+//! are written only with `KUIPERBELT_LOG=debug`. For test runs, `KUIPERBELT_LOG=stderr` prints every
+//! line, debug included, and sends nothing to the journal. A process that has not called [`start`],
+//! such as a test run, sends nothing there either. Nothing here blocks, fails or panics.
 //!
 //! Never log names, titles, paths, addresses or contents.
 
@@ -57,14 +59,17 @@ static LOG: OnceLock<Log> = OnceLock::new();
 
 impl Log {
     fn new(program: &'static str) -> Self {
+        let asked = std::env::var_os("KUIPERBELT_LOG").unwrap_or_default();
         let journal = UnixDatagram::unbound().ok().filter(|socket| {
-            socket.set_nonblocking(true).is_ok() && socket.connect(SOCKET).is_ok()
+            asked != "stderr"
+                && socket.set_nonblocking(true).is_ok()
+                && socket.connect(SOCKET).is_ok()
         });
         Self {
             program,
             print: journal.is_none() || std::io::stderr().is_terminal(),
             journal,
-            debug: std::env::var_os("KUIPERBELT_LOG").is_some_and(|v| v == "debug"),
+            debug: asked == "debug" || asked == "stderr",
         }
     }
 
@@ -88,8 +93,23 @@ impl Log {
 /// Call first in `main`: names the program in the log, notes its start, and logs a crash of any thread
 /// by its place in the code.
 pub fn start(program: &'static str, version: &str) {
+    if name(program) {
+        crate::info!("started", "Started, version {version}");
+    }
+}
+
+/// [`start`] for a program that runs often and briefly, such as the client behind a shortcut: its start
+/// is noted only at debug level.
+pub fn start_quietly(program: &'static str, version: &str) {
+    if name(program) {
+        crate::debug!("started", "Started, version {version}");
+    }
+}
+
+/// False: already named.
+fn name(program: &'static str) -> bool {
     if LOG.set(Log::new(program)).is_err() {
-        return;
+        return false;
     }
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -102,13 +122,26 @@ pub fn start(program: &'static str, version: &str) {
             before(info);
         }
     }));
-    crate::info!("started", "Started, version {version}");
+    true
 }
 
 /// Use the macros [`error!`], [`warning!`], [`info!`] and [`debug!`].
 #[doc(hidden)]
 pub fn line(level: Level, kind: &'static str, text: Arguments) {
-    let log = LOG.get_or_init(|| Log::new(env!("CARGO_PKG_NAME")));
+    // Every program calls `start` first, so a process without a name is a test run: standard error only.
+    // It is not kept, so that a line ahead of `start` does not take the name's place.
+    let unnamed;
+    let log = match LOG.get() {
+        Some(log) => log,
+        None => {
+            unnamed = Log {
+                journal: None,
+                print: true,
+                ..Log::new(env!("CARGO_PKG_NAME"))
+            };
+            &unnamed
+        }
+    };
     if level == Level::Debug && !log.debug {
         return;
     }

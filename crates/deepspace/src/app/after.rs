@@ -1,7 +1,7 @@
 //! What follows a removal: the toast with Undo, putting things back, and the
 //! keys the review dialog answers.
 
-use super::{clock, App, Message};
+use super::{App, Message};
 use crate::keys::Shortcut;
 use crate::leave::Unfinished;
 use crate::review::{Answer, Review, Stage};
@@ -176,7 +176,7 @@ impl App {
         self.toasts = Toasts::new(Message::CloseToast);
         self.toast_lines = None;
         let home = self.home.clone();
-        say!("{} putting {} items back", clock(), items.len());
+        cosmic_ext_log::debug!("undo", "putting {} items back", items.len());
         let unfinished = Unfinished::start();
         Task::perform(
             async move {
@@ -204,7 +204,11 @@ impl App {
     ) -> Task<Message> {
         let failed: Vec<&String> = results.iter().filter_map(|r| r.2.as_ref().err()).collect();
         if let Some(first) = failed.first() {
-            say!("{} {} items not put back", clock(), failed.len());
+            cosmic_ext_log::error!(
+                "undo-failed",
+                "{} items could not be put back",
+                failed.len()
+            );
             self.note = Some(match failed.len() - 1 {
                 0 => (*first).clone(),
                 more => format!("{first} (and {more} more)"),

@@ -16,8 +16,15 @@ struct Args {
 }
 
 fn main() -> cosmic::iced::Result {
+    let args = Args::try_parse();
+    // --help and --version print their answer alone: the start is noted only for a window.
+    let start = match args {
+        Ok(_) => cosmic_ext_log::start,
+        Err(_) => cosmic_ext_log::start_quietly,
+    };
+    start("cosmic-ext-deepspace", env!("CARGO_PKG_VERSION"));
     deepspace::keep_default_app();
-    let args = Args::parse();
+    let args = args.unwrap_or_else(|e| e.exit());
     let settings = cosmic::app::Settings::default()
         .size(Size::new(1180.0, 780.0))
         .size_limits(Limits::NONE.min_width(420.0).min_height(380.0));

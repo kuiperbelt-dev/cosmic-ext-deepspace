@@ -6,8 +6,6 @@
 
 #![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
 
-#[macro_use]
-mod say;
 pub mod cleanup;
 mod cleanup_linux;
 pub mod disks;

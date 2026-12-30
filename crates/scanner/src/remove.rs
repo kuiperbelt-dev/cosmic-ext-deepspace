@@ -303,7 +303,11 @@ pub fn remove_watched(
     watch: &Watch,
 ) -> Result<Removed, Failure> {
     let mounts = MountTable::from_proc().map_err(|e| {
-        say!("list of mounted disks: {}", plain(&e));
+        cosmic_ext_log::warning!(
+            "disks-unlisted",
+            "The mounted disks could not be listed: {}",
+            plain(&e)
+        );
         "The disks could not be listed.".to_string()
     })?;
     let refuse = |p: &Path| refusal(p, home, &mounts);
@@ -314,7 +318,11 @@ pub fn remove_watched(
 /// [`admin_refusal`] allows it.
 pub fn remove_as_admin(target: &Target, home: &Path) -> Result<Removed, Failure> {
     let mounts = MountTable::from_proc().map_err(|e| {
-        say!("list of mounted disks: {}", plain(&e));
+        cosmic_ext_log::warning!(
+            "disks-unlisted",
+            "The mounted disks could not be listed: {}",
+            plain(&e)
+        );
         "The disks could not be listed.".to_string()
     })?;
     let refuse = |p: &Path| refusal(p, home, &mounts).or_else(|| admin_refusal(p, home));

@@ -421,9 +421,9 @@ impl canvas::Program<Message, Theme, Renderer> for Sunburst<'_> {
             self.draw_all(&mut frame, &disk, theme);
             if std::env::var_os("DEEPSPACE_TIMING").is_some() {
                 let n = self.browse.segments.len();
-                say!(
-                    "{} zoom frame: {n} segments in {:.2?}",
-                    crate::app::clock(),
+                cosmic_ext_log::debug!(
+                    "timing",
+                    "zoom frame: {n} segments in {:.2?}",
                     started.elapsed()
                 );
             }

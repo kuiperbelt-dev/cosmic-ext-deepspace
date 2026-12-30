@@ -1061,6 +1061,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "cosmic-ext-log"
+version = "0.1.0"
+
+[[package]]
 name = "cosmic-ext-new-id"
 version = "0.1.0"
 
@@ -1344,6 +1348,7 @@ name = "deepspace"
 version = "0.1.5"
 dependencies = [
  "clap",
+ "cosmic-ext-log",
  "cosmic-ext-new-id",
  "cosmic-ext-parts",
  "crc32fast",
@@ -4592,6 +4597,7 @@ version = "0.1.5"
 dependencies = [
  "blake3",
  "clap",
+ "cosmic-ext-log",
  "crossbeam-channel",
  "libc",
  "serde",

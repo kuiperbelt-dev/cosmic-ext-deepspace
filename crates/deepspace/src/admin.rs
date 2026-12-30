@@ -1,7 +1,6 @@
 //! Work done with administrator rights: `dspace-scan` and `dspace-remove`
 //! run through pkexec, and their output comes back on a pipe.
 
-use crate::app::clock;
 use scanner::{Expected, Target, Tree};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -25,7 +24,7 @@ pub fn helper_path(name: &str) -> Option<PathBuf> {
 
 fn start(name: &str, args: &[&std::ffi::OsStr], stdin: Stdio) -> Result<Child, String> {
     let program = helper_path(name).ok_or_else(|| {
-        say!("{} helper program {name} was not found", clock());
+        cosmic_ext_log::error!("helper-missing", "The helper program {name} was not found");
         "Deepspace is not fully installed. Install it again.".to_string()
     })?;
     Command::new("pkexec")
@@ -36,7 +35,7 @@ fn start(name: &str, args: &[&std::ffi::OsStr], stdin: Stdio) -> Result<Child, S
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| {
-            say!("{} could not start pkexec: {e}", clock());
+            cosmic_ext_log::error!("pkexec-failed", "pkexec could not be started: {e}");
             "The password window could not be opened.".to_string()
         })
 }
@@ -55,9 +54,9 @@ fn why(code: Option<i32>, stderr: &[u8], fallback: &str, not_done: &str) -> Stri
         _ => {
             let said = String::from_utf8_lossy(stderr);
             let last = said.trim().lines().last().unwrap_or(fallback);
-            say!(
-                "{} administrator step failed: {}",
-                clock(),
+            cosmic_ext_log::error!(
+                "admin-failed",
+                "The administrator step failed: {}",
                 without_paths(last)
             );
             not_done.into()
@@ -157,7 +156,10 @@ pub fn scan(root: &Path, progress: &ScanProgress) -> Result<(Tree, Duration), St
         (tree, said.join().unwrap_or_default())
     });
     let status = child.wait().map_err(|e| {
-        say!("{} administrator scan: {e}", clock());
+        cosmic_ext_log::error!(
+            "admin-scan-failed",
+            "The administrator scan did not end: {e}"
+        );
         NOT_READ.to_string()
     })?;
     match (tree, status.code()) {
@@ -189,7 +191,10 @@ pub fn remove(targets: &[Target]) -> Answers {
     let out = match child.wait_with_output() {
         Ok(o) => o,
         Err(e) => {
-            say!("{} administrator removal: {e}", clock());
+            cosmic_ext_log::error!(
+                "admin-removal-failed",
+                "The administrator removal did not end: {e}"
+            );
             return (answers, Some(NOT_DELETED.into()));
         }
     };

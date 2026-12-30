@@ -53,6 +53,7 @@ struct Args {
 
 fn main() {
     let args = Args::parse();
+    cosmic_ext_log::start_quietly("dspace-scan", env!("CARGO_PKG_VERSION"));
     if let Err(e) = run(&args) {
         if e.kind() == std::io::ErrorKind::BrokenPipe {
             // consumer went away (e.g. `dspace-scan ~ | head`): not an error

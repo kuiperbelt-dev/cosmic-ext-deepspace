@@ -6,6 +6,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+cosmic-ext-log = { path = "../../vendor/cosmic-ext-parts/log" }
 libc = "0.2"
 trash = "5"
 crossbeam-channel = "0.5"
