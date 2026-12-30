@@ -25,7 +25,7 @@ pub fn helper_path(name: &str) -> Option<PathBuf> {
 fn start(name: &str, args: &[&std::ffi::OsStr], stdin: Stdio) -> Result<Child, String> {
     let program = helper_path(name).ok_or_else(|| {
         cosmic_ext_log::error!("helper-missing", "The helper program {name} was not found");
-        "Deepspace is not fully installed. Install it again.".to_string()
+        fl!("not-installed")
     })?;
     Command::new("pkexec")
         .arg(&program)
@@ -36,21 +36,24 @@ fn start(name: &str, args: &[&std::ffi::OsStr], stdin: Stdio) -> Result<Child, S
         .spawn()
         .map_err(|e| {
             cosmic_ext_log::error!("pkexec-failed", "pkexec could not be started: {e}");
-            "The password window could not be opened.".to_string()
+            fl!("password-window-failed")
         })
 }
 
-const NOT_READ: &str = "The folder could not be read as administrator.";
-const NOT_DELETED: &str = "Not deleted.";
+fn not_read() -> String {
+    fl!("admin-not-read")
+}
+
+fn not_deleted() -> String {
+    fl!("admin-not-deleted")
+}
 
 /// What to say, from pkexec's exit code. The helper's last words go to the
 /// log, without paths.
-fn why(code: Option<i32>, stderr: &[u8], fallback: &str, not_done: &str) -> String {
+fn why(code: Option<i32>, stderr: &[u8], fallback: &str, not_done: String) -> String {
     match code {
-        Some(126) => "Not authorized, so nothing was done.".into(),
-        Some(127) => {
-            "The administrator password was not accepted or could not be asked for.".into()
-        }
+        Some(126) => fl!("admin-not-authorized"),
+        Some(127) => fl!("admin-no-password"),
         _ => {
             let said = String::from_utf8_lossy(stderr);
             let last = said.trim().lines().last().unwrap_or(fallback);
@@ -59,7 +62,7 @@ fn why(code: Option<i32>, stderr: &[u8], fallback: &str, not_done: &str) -> Stri
                 "The administrator step failed: {}",
                 without_paths(last)
             );
-            not_done.into()
+            not_done
         }
     }
 }
@@ -160,12 +163,12 @@ pub fn scan(root: &Path, progress: &ScanProgress) -> Result<(Tree, Duration), St
             "admin-scan-failed",
             "The administrator scan did not end: {e}"
         );
-        NOT_READ.to_string()
+        not_read()
     })?;
     match (tree, status.code()) {
         (Ok(tree), Some(0)) => Ok((tree, started.elapsed())),
-        (Err(e), code) => Err(why(code, &said, &e.to_string(), NOT_READ)),
-        (Ok(_), code) => Err(why(code, &said, "it ended early", NOT_READ)),
+        (Err(e), code) => Err(why(code, &said, &e.to_string(), not_read())),
+        (Ok(_), code) => Err(why(code, &said, "it ended early", not_read())),
     }
 }
 
@@ -195,13 +198,13 @@ pub fn remove(targets: &[Target]) -> Answers {
                 "admin-removal-failed",
                 "The administrator removal did not end: {e}"
             );
-            return (answers, Some(NOT_DELETED.into()));
+            return (answers, Some(not_deleted()));
         }
     };
     let error = match (broken, out.status.code()) {
         (None, Some(0)) => None,
-        (Some(e), code) => Some(why(code, &out.stderr, &e.to_string(), NOT_DELETED)),
-        (None, code) => Some(why(code, &out.stderr, "it ended early", NOT_DELETED)),
+        (Some(e), code) => Some(why(code, &out.stderr, &e.to_string(), not_deleted())),
+        (None, code) => Some(why(code, &out.stderr, "it ended early", not_deleted())),
     };
     (answers, error)
 }

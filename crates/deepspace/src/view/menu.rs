@@ -69,16 +69,16 @@ static SHOWN: LazyLock<HashMap<KeyBind, MenuAction>> = LazyLock::new(|| {
     shown
 });
 
-fn entry(label: &str, on: bool, action: MenuAction) -> Item<MenuAction, String> {
+fn entry(label: String, on: bool, action: MenuAction) -> Item<MenuAction, String> {
     if on {
-        Item::Button(label.into(), None, action)
+        Item::Button(label, None, action)
     } else {
-        Item::ButtonDisabled(label.into(), None, action)
+        Item::ButtonDisabled(label, None, action)
     }
 }
 
-fn check(label: &str, on: bool, action: MenuAction) -> Item<MenuAction, String> {
-    Item::CheckBox(label.into(), None, on, action)
+fn check(label: String, on: bool, action: MenuAction) -> Item<MenuAction, String> {
+    Item::CheckBox(label, None, on, action)
 }
 
 /// `row` with the menu of item `id`, which a right press selects first.
@@ -91,9 +91,9 @@ pub(crate) fn with_menu<'a>(
 ) -> Element<'a, Message> {
     let marked = app.marks.has(id);
     let items = vec![
-        entry("Open", true, MenuAction::OpenItem),
-        entry("Show in Files", true, MenuAction::Reveal),
-        entry("Copy the path", true, MenuAction::CopyPath),
+        entry(fl!("open"), true, MenuAction::OpenItem),
+        entry(fl!("show-in-files"), true, MenuAction::Reveal),
+        entry(fl!("copy-path"), true, MenuAction::CopyPath),
         Item::Divider,
         entry(mark_label(marked), !other_disk, MenuAction::Mark),
     ];
@@ -106,10 +106,10 @@ pub(crate) fn with_menu<'a>(
 }
 
 /// What the entry that picks an item for deleting, or lets it go, says.
-fn mark_label(marked: bool) -> &'static str {
+fn mark_label(marked: bool) -> String {
     match marked {
-        true => "Deselect",
-        false => "Select for deleting",
+        true => fl!("deselect"),
+        false => fl!("select-for-deleting"),
     }
 }
 
@@ -125,45 +125,45 @@ pub(crate) fn menu_bar(app: &App) -> Element<'_, Message> {
     let marked = markable.is_some_and(|d| app.marks.has(d.id));
 
     let file = vec![
-        entry("Open folder…", true, A::OpenFolder),
-        entry("Disks and folders", walk, A::StartPage),
+        entry(fl!("menu-open-folder"), true, A::OpenFolder),
+        entry(fl!("menu-disks-and-folders"), walk, A::StartPage),
         if scanning {
-            entry("Stop the scan", true, A::StopScan)
+            entry(fl!("stop-scan-tip"), true, A::StopScan)
         } else {
-            entry("Scan again", walk, A::Rescan)
+            entry(fl!("scan-again"), walk, A::Rescan)
         },
         Item::Divider,
-        entry("Quit", true, A::Quit),
+        entry(fl!("quit"), true, A::Quit),
     ];
     let edit = vec![
-        entry("Undo", app.can_undo(), A::Undo),
+        entry(fl!("undo"), app.can_undo(), A::Undo),
         Item::Divider,
-        entry("Search…", app.search_form().is_some(), A::Search),
+        entry(fl!("menu-search"), app.search_form().is_some(), A::Search),
         Item::Divider,
-        entry("Preview", file_chosen, A::Preview),
-        entry("Open", file_chosen, A::OpenFile),
-        entry("Show in Files", shown.is_some(), A::Reveal),
-        entry("Copy the path", shown.is_some(), A::CopyPath),
+        entry(fl!("preview"), file_chosen, A::Preview),
+        entry(fl!("open"), file_chosen, A::OpenFile),
+        entry(fl!("show-in-files"), shown.is_some(), A::Reveal),
+        entry(fl!("copy-path"), shown.is_some(), A::CopyPath),
         entry(mark_label(marked), markable.is_some(), A::Mark),
     ];
     let kind = app.chart_kind;
     let mode = app.browse.mode;
     let view = vec![
-        check("Rings", kind == ChartKind::Sunburst, A::Rings),
-        check("Blocks", kind == ChartKind::Treemap, A::Treemap),
+        check(fl!("rings"), kind == ChartKind::Sunburst, A::Rings),
+        check(fl!("blocks"), kind == ChartKind::Treemap, A::Treemap),
         Item::Divider,
-        check("Size on disk", mode == Mode::OnDisk, A::OnDisk),
-        check("Content size", mode == Mode::Content, A::Content),
+        check(fl!("size-on-disk"), mode == Mode::OnDisk, A::OnDisk),
+        check(fl!("content-size"), mode == Mode::Content, A::Content),
         Item::Divider,
         if walk {
-            check("Show sidebar", app.sidebar_open, A::Sidebar)
+            check(fl!("show-sidebar"), app.sidebar_open, A::Sidebar)
         } else {
-            entry("Show sidebar", false, A::Sidebar)
+            entry(fl!("show-sidebar"), false, A::Sidebar)
         },
         Item::Divider,
-        entry("Keyboard shortcuts…", true, A::Shortcuts),
+        entry(fl!("menu-shortcuts"), true, A::Shortcuts),
         Item::Divider,
-        Item::Button(format!("About {}…", crate::APP_NAME), None, A::About),
+        Item::Button(fl!("menu-about", name = crate::APP_NAME), None, A::About),
     ];
     let bar = widget::responsive_menu_bar()
         .item_height(ItemHeight::Dynamic(40))
@@ -174,9 +174,9 @@ pub(crate) fn menu_bar(app: &App) -> Element<'_, Message> {
             app.menus.id(),
             Message::Surface,
             vec![
-                ("File".to_string(), file),
-                ("Edit".to_string(), edit),
-                ("View".to_string(), view),
+                (fl!("menu-file"), file),
+                (fl!("menu-edit"), edit),
+                (fl!("menu-view"), view),
             ],
         );
     // The bar is known by name, and with a scan the header has buttons on both sides of it.

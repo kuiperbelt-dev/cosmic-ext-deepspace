@@ -1,5 +1,6 @@
 use super::*;
 use crate::review::Item;
+use crate::words;
 use cosmic_ext_parts::named::alone;
 use std::sync::LazyLock;
 
@@ -17,17 +18,18 @@ pub(crate) fn review_bar(app: &App) -> Element<'_, Message> {
             .spacing(sp.space_s)
             .align_y(Alignment::Center)
             .push(
-                text::heading(format!(
-                    "{} selected · {}",
-                    items(count),
-                    format_size(total)
+                text::heading(fl!(
+                    "selected-total",
+                    count = count,
+                    shown = thousands(count),
+                    size = format_size(total)
                 ))
                 .width(Length::Fill),
             )
-            .push(button::text("Clear").on_press(Message::ClearMarks))
+            .push(button::text(fl!("clear")).on_press(Message::ClearMarks))
             // Removing while the scan runs would leave its totals wrong.
             .push(
-                button::suggested("Review…")
+                button::suggested(fl!("review"))
                     .on_press_maybe((!app.scanning()).then_some(Message::Review)),
             ),
     )
@@ -93,23 +95,22 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
         p.strip_prefix(parent).unwrap_or(p).display().to_string()
     };
     let total = format_size(r.chosen_size());
-    let count = items(r.chosen().count() as u64);
+    let count = r.chosen().count() as u64;
     let d = widget::dialog().width(Length::Fill).max_width(620.0);
     match &r.stage {
         Stage::Choose => {
             let mut list = column::with_capacity(r.items.len()).spacing(sp.space_xxxs);
             for (i, it) in r.items.iter().enumerate() {
                 let sub = match it.refused {
-                    Some(why) => format!("Can't be deleted: {why}"),
-                    None if it.is_trash => format!(
-                        "Deleting empties it, the folder stays · {}",
-                        label(&it.target.path)
-                    ),
+                    Some(why) => fl!("cant-be-deleted", why = words::said(why)),
+                    None if it.is_trash => {
+                        fl!("empties-trash", path = label(&it.target.path))
+                    }
                     None if it.in_trash => {
-                        format!("Already in a Trash · {}", label(folder(&it.target.path)))
+                        fl!("already-in-trash", path = label(folder(&it.target.path)))
                     }
                     None if crate::browse::app_data(&it.target.path, &app.home) => {
-                        crate::browse::APP_DATA.to_string()
+                        fl!("app-data")
                     }
                     None => label(folder(&it.target.path)),
                 };
@@ -123,13 +124,12 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
             let movable = r.acting(Removal::Trash).count();
             let chosen = r.chosen().count();
             // It only asks; the button that deletes is the red one.
-            let permanent = button::standard("Delete permanently…")
+            let permanent = button::standard(fl!("delete-permanently-more"))
                 .on_press_maybe((chosen > 0).then_some(Message::ReviewGo(Removal::Permanent)));
             let mut body = if chosen > 0 && movable == 0 {
-                "Already in a Trash, so it can only be deleted permanently.".to_string()
+                fl!("only-permanently")
             } else {
-                "Items in the Trash can be put back, and still take space, until it is emptied."
-                    .to_string()
+                fl!("trash-keeps-space")
             };
             if movable > 0 && movable < chosen {
                 let names: Vec<_> = r
@@ -137,18 +137,22 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                     .filter(|i| i.in_trash)
                     .filter_map(|i| Some(i.target.path.file_name()?.to_string_lossy()))
                     .collect();
-                body.push_str(&format!(
-                    " Already in a Trash, so only Delete permanently deletes: {}.",
-                    shortened(&names.join(", "), 120)
-                ));
+                let names = shortened(&names.join(", "), 120);
+                let only = fl!("only-permanent-deletes", names = names);
+                body = fl!("two-sentences", first = body, second = only);
             }
             let d = d
-                .title(format!("Delete {count} ({total})?"))
+                .title(fl!(
+                    "delete-question",
+                    count = count,
+                    shown = thousands(count),
+                    size = total.as_str()
+                ))
                 .body(body)
                 .control(widget::scrollable(list).height(list_height(r)))
                 .secondary_action({
                     // With nothing to move, the keyboard waits on Cancel.
-                    let cancel = button::standard("Cancel").on_press(Message::ReviewClose);
+                    let cancel = button::standard(fl!("cancel")).on_press(Message::ReviewClose);
                     if movable == 0 {
                         starts_on(cancel)
                     } else {
@@ -158,7 +162,7 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
             if chosen > 0 && movable == 0 {
                 d.primary_action(permanent).into()
             } else {
-                let trash = button::suggested("Move to Trash")
+                let trash = button::suggested(fl!("move-to-trash"))
                     .on_press_maybe((movable > 0).then_some(Message::ReviewGo(Removal::Trash)));
                 let trash = if movable > 0 {
                     starts_on(trash)
@@ -172,14 +176,18 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
         // buttons stay where they are.
         Stage::Confirm if r.emptying => d
             .icon(icon::from_name("dialog-warning-symbolic").size(48))
-            .title("Empty Trash?")
-            .body(format!(
-                "{}, {total}, will be deleted and can't be put back.",
-                items(r.asked_items())
+            .title(fl!("empty-trash-question"))
+            .body(fl!(
+                "will-be-deleted-items",
+                count = r.asked_items(),
+                shown = thousands(r.asked_items()),
+                size = total.as_str()
             ))
-            .primary_action(button::destructive("Empty Trash").on_press(Message::ReviewConfirm))
+            .primary_action(
+                button::destructive(fl!("empty-trash")).on_press(Message::ReviewConfirm),
+            )
             .secondary_action(starts_on(
-                button::standard("Cancel").on_press(Message::ReviewClose),
+                button::standard(fl!("cancel")).on_press(Message::ReviewClose),
             ))
             .into(),
         Stage::Confirm => d
@@ -191,33 +199,37 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                 .height(list_height(r)),
             )
             .icon(icon::from_name("dialog-warning-symbolic").size(48))
-            .title(format!("Delete {count} permanently?"))
-            .body(format!("{total} will be deleted and can't be put back."))
+            .title(fl!(
+                "delete-permanently-question",
+                count = count,
+                shown = thousands(count)
+            ))
+            .body(fl!("will-be-deleted", size = total.as_str()))
             .primary_action(
-                button::destructive("Delete permanently").on_press(Message::ReviewConfirm),
+                button::destructive(fl!("delete-permanently")).on_press(Message::ReviewConfirm),
             )
             .secondary_action(starts_on(
-                button::standard("Back").on_press(Message::ReviewBack),
+                button::standard(fl!("back")).on_press(Message::ReviewBack),
             ))
             .into(),
         Stage::Counting => d
-            .title("Looking at the Trash…")
+            .title(fl!("looking-at-trash"))
             .control(widget::indeterminate_linear())
             .secondary_action(starts_on(
-                button::standard("Cancel").on_press(Message::ReviewClose),
+                button::standard(fl!("cancel")).on_press(Message::ReviewClose),
             ))
             .into(),
         Stage::Removing { .. } => {
             let (done, all) = r.progress();
-            let verb = if r.how == Removal::Trash {
-                "Moving to Trash"
+            let title = if r.how == Removal::Trash {
+                fl!("moving-to-trash")
             } else {
-                "Deleting"
+                fl!("deleting")
             };
             let stop = if r.stopping {
-                button::standard("Stopping…")
+                button::standard(fl!("stopping"))
             } else {
-                button::standard("Stop").on_press(Message::ReviewStop)
+                button::standard(fl!("stop")).on_press(Message::ReviewStop)
             };
             // A folder is deleted file by file; a move to the Trash is one step.
             let inside = app.to_remove;
@@ -225,16 +237,16 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                 let gone = app.watch.removed.load(std::sync::atomic::Ordering::Relaxed);
                 let gone = gone.min(inside);
                 (
-                    format!("{} of {} files", thousands(gone), thousands(inside)),
+                    fl!("files-of", done = thousands(gone), all = thousands(inside)),
                     gone as f32 / inside.max(1) as f32,
                 )
             } else {
                 (
-                    format!("{done} of {all} done"),
+                    fl!("done-of", done = done.to_string(), all = all.to_string()),
                     done as f32 / all.max(1) as f32,
                 )
             };
-            d.title(format!("{verb}…"))
+            d.title(title)
                 .body(progress)
                 .control(widget::determinate_linear(share).width(Length::Fill))
                 .secondary_action(stop)
@@ -242,17 +254,15 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
         }
         Stage::Done => {
             let mut body = match r.removed_text() {
-                Some(done) => format!("{done}."),
-                None => format!("{}.", r.nothing_text()),
+                Some(done) => fl!("sentence", text = done),
+                None => fl!("sentence", text = r.nothing_text()),
             };
-            if let Some(kept) = r.kept_text() {
-                body.push_str(&format!(" {kept}."));
-            }
-            if let Some(note) = r.trash_note() {
-                body.push_str(&format!(" {note}."));
+            for more in [r.kept_text(), r.trash_note()].into_iter().flatten() {
+                let more = fl!("sentence", text = more);
+                body = fl!("two-sentences", first = body, second = more);
             }
             if let Some(e) = &r.admin_error {
-                body.push_str(&format!(" {e}"));
+                body = fl!("two-sentences", first = body, second = e.as_str());
             }
             let denied = r.denied().count();
             let mut failed = column::with_capacity(r.failed.len()).spacing(sp.space_xxxs);
@@ -262,12 +272,13 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                     .as_deref()
                     .and_then(|n| f.message.strip_prefix(n))
                     .unwrap_or(&f.message);
+                let why = words::said(why);
                 let said = column::with_capacity(2)
                     .push(one_line(text::body(label(p))))
-                    .push(text::caption(capitalized(why)))
+                    .push(text::caption(capitalized(&why)))
                     .width(Length::Fill);
                 let admin = (f.denied && denied == 1).then(|| {
-                    button::standard("Delete as administrator…").on_press(Message::ReviewAdmin)
+                    button::standard(fl!("delete-as-admin-more")).on_press(Message::ReviewAdmin)
                 });
                 failed = failed.push(
                     row::with_capacity(2)
@@ -282,19 +293,20 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                 failed = failed.push(
                     column::with_capacity(2)
                         .push(one_line(text::body(label(&it.target.path))))
-                        .push(text::caption(*why)),
+                        .push(text::caption(why.clone())),
                 );
             }
             let title = match r.failed.len() as u64 {
-                _ if r.emptying && !r.emptied() => "The Trash was not emptied".to_string(),
-                0 => "Done, with problems".to_string(),
-                n => {
-                    let verb = match r.how {
-                        Removal::Trash => "moved",
-                        Removal::Permanent => "deleted",
-                    };
-                    format!("{} could not be {verb}", items(n))
-                }
+                _ if r.emptying && !r.emptied() => fl!("trash-not-emptied"),
+                0 => fl!("done-with-problems"),
+                n => match r.how {
+                    Removal::Trash => {
+                        fl!("could-not-be-moved", count = n, shown = thousands(n))
+                    }
+                    Removal::Permanent => {
+                        fl!("could-not-be-deleted", count = n, shown = thousands(n))
+                    }
+                },
             };
             let mut d = d.title(title).body(body);
             if !r.failed.is_empty() || !alone.is_empty() {
@@ -303,12 +315,16 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
             // With one such item the button is on its row.
             if denied > 1 {
                 d = d.tertiary_action(
-                    button::standard(format!("Delete {} as administrator…", items(denied as u64)))
-                        .on_press(Message::ReviewAdmin),
+                    button::standard(fl!(
+                        "delete-items-as-admin",
+                        count = (denied as u64),
+                        shown = thousands(denied as u64)
+                    ))
+                    .on_press(Message::ReviewAdmin),
                 );
             }
             d.primary_action(starts_on(
-                button::suggested("Close").on_press(Message::ReviewClose),
+                button::suggested(fl!("close-button")).on_press(Message::ReviewClose),
             ))
             .into()
         }
@@ -323,29 +339,30 @@ pub fn review<'a>(app: &'a App, r: &'a Review) -> Element<'a, Message> {
                         .push(text::body(format_size(it.size))),
                 );
             }
-            let n = items(denied.len() as u64);
+            let n = denied.len() as u64;
             d.icon(icon::from_name("dialog-warning-symbolic").size(48))
-                .title(format!("Delete {n} as administrator?"))
-                .body(format!(
-                    "Your account isn't allowed to remove these. With the administrator \
-                     password they are deleted permanently: {size}, not moved to the Trash."
+                .title(fl!(
+                    "delete-as-admin-question",
+                    count = n,
+                    shown = thousands(n)
                 ))
+                .body(fl!("admin-explanation", size = size))
                 .control(widget::scrollable(list).height(Length::Fixed({
                     // One line of body text and the gap to the next.
                     let row = 21.0 + f32::from(sp.space_xxs);
                     (denied.len() as f32 * row).clamp(row, 240.0)
                 })))
                 .primary_action(
-                    button::destructive("Delete permanently").on_press(Message::ReviewAdminGo),
+                    button::destructive(fl!("delete-permanently")).on_press(Message::ReviewAdminGo),
                 )
                 .secondary_action(starts_on(
-                    button::standard("Back").on_press(Message::ReviewAdminBack),
+                    button::standard(fl!("back")).on_press(Message::ReviewAdminBack),
                 ))
                 .into()
         }
         Stage::AdminRemoving => d
-            .title("Deleting as administrator…")
-            .body("Waiting for the administrator password, then deleting.")
+            .title(fl!("deleting-as-admin"))
+            .body(fl!("waiting-for-password"))
             .control(widget::indeterminate_linear())
             .into(),
     }

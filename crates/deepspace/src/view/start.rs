@@ -1,4 +1,5 @@
 use super::*;
+use crate::words;
 
 // ---- start page
 
@@ -7,19 +8,19 @@ pub(crate) fn start(app: &App) -> Element<'_, Message> {
     let mut col = column::with_capacity(12)
         .max_width(PLACES_W)
         .spacing(sp.space_xxs)
-        .push(container(text::title3("What's using your disk?")).center_x(Length::Fill))
+        .push(container(text::title3(fl!("start-title"))).center_x(Length::Fill))
         .push(widget::space::vertical().height(sp.space_xs));
     for d in &app.disks {
         col = col.push(disk_card(d));
     }
     col = col
-        .push(container(text::caption_heading("Folders")).padding([
+        .push(container(text::caption_heading(fl!("folders"))).padding([
             sp.space_s,
             0,
             sp.space_xxxs,
             0,
         ]))
-        .push(place("user-home-symbolic", "Home".into(), &app.home));
+        .push(place("user-home-symbolic", fl!("home"), &app.home));
     let recents: Vec<_> = app
         .recents
         .iter()
@@ -27,7 +28,7 @@ pub(crate) fn start(app: &App) -> Element<'_, Message> {
         .take(6)
         .collect();
     if !recents.is_empty() {
-        col = col.push(container(text::caption_heading("Recent")).padding([
+        col = col.push(container(text::caption_heading(fl!("recent"))).padding([
             sp.space_s,
             0,
             sp.space_xxxs,
@@ -43,7 +44,7 @@ pub(crate) fn start(app: &App) -> Element<'_, Message> {
         col = col.push(place("folder-symbolic", name, p));
     }
     // Below the places, which scroll, so it is always in view.
-    let choose = container(button::suggested("Choose a folder…").on_press(Message::Browse))
+    let choose = container(button::suggested(fl!("choose-a-folder")).on_press(Message::Browse))
         .padding(sp.space_s)
         .center_x(Length::Fill);
     let middle = container(col)
@@ -69,15 +70,15 @@ pub(crate) fn disk_card(d: &Disk) -> Element<'_, Message> {
         .spacing(sp.space_xxxs)
         .push(
             row::with_capacity(2)
-                .push(one_line(text::body(d.name.as_str())).width(Length::Fill))
-                .push(text::caption(format!("{} free", format_size(d.free)))),
+                .push(one_line(text::body(words::disk_name(d))).width(Length::Fill))
+                .push(text::caption(fl!("disk-free", size = format_size(d.free)))),
         )
         .push(share_bar(share, disk_color(share)))
-        .push(one_line(text::caption(format!(
-            "{} of {} used · {}",
-            format_size(used),
-            format_size(d.total),
-            d.mount.display()
+        .push(one_line(text::caption(fl!(
+            "disk-used",
+            used = format_size(used),
+            total = format_size(d.total),
+            mount = d.mount.display().to_string()
         ))));
     button::custom(
         row::with_capacity(2)

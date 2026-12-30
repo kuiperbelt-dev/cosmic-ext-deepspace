@@ -1,6 +1,7 @@
 use super::*;
-use crate::lists::{Filter, FilterEdit, ListFilter, CHANGED, MIN_SIZES};
+use crate::lists::{AgeSel, Filter, FilterEdit, ListFilter, CHANGED, MIN_SIZES, OLD_MIN_SIZE};
 use crate::pagechart;
+use crate::words;
 use std::sync::LazyLock;
 
 // ---- finder pages
@@ -12,20 +13,20 @@ pub(crate) fn finder(app: &App, page: Page, size: cosmic::iced::Size) -> Element
     }
     let Some(lists) = &app.lists else {
         let wait = if app.scanning() {
-            "Available when the scan is done"
+            fl!("after-scan")
         } else {
-            "Looking…"
+            fl!("looking")
         };
         return nothing("system-search-symbolic", wait);
     };
-    let (title, about, rows): (String, Option<&str>, &[FileRow]) = match page {
-        Page::Largest => ("Largest files".into(), None, &lists.largest),
-        Page::Old => (
-            "Old files".into(),
-            Some("Over 10 MB, unchanged for a year"),
-            &lists.old,
+    let (title, about, rows): (String, Option<String>, &[FileRow]) = match page {
+        Page::Largest => (fl!("page-largest"), None, &lists.largest),
+        Page::Old => (fl!("page-old"), Some(fl!("old-about")), &lists.old),
+        Page::Search => (
+            fl!("names-with", query = app.query.as_str()),
+            None,
+            &app.found,
         ),
-        Page::Search => (format!("Names with “{}”", app.query), None, &app.found),
         Page::Cleanup => return cleanup(app, lists, size),
         Page::Grew => return grew(app),
         Page::Map | Page::Duplicates => unreachable!("not a list page"),
@@ -83,7 +84,7 @@ pub(crate) fn side_details(app: &App) -> Element<'_, Message> {
     let sp = theme::spacing();
     let inner: Element<'_, Message> = match &app.browse.selected {
         Some(d) => details(app, d),
-        None => container(text::caption("Select an item to see more"))
+        None => container(text::caption(fl!("select-an-item")))
             .center(Length::Fill)
             .into(),
     };
@@ -95,17 +96,28 @@ pub(crate) fn side_details(app: &App) -> Element<'_, Message> {
         .into()
 }
 
-static TYPE_NAMES: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
-    std::iter::once("All types")
-        .chain(scanner::Category::ALL.iter().map(|c| c.label()))
+static TYPE_NAMES: LazyLock<Vec<String>> = LazyLock::new(|| {
+    std::iter::once(fl!("all-types"))
+        .chain(scanner::Category::ALL.map(words::category))
         .collect()
 });
-static SIZE_NAMES: LazyLock<Vec<&'static str>> =
-    LazyLock::new(|| MIN_SIZES.iter().map(|&(_, n)| n).collect());
-static OLD_SIZE_NAMES: LazyLock<Vec<&'static str>> =
-    LazyLock::new(|| lists::OLD_SIZES.iter().map(|&(_, n)| n).collect());
-static CHANGED_NAMES: LazyLock<Vec<&'static str>> =
-    LazyLock::new(|| CHANGED.iter().map(|&(_, n)| n).collect());
+static SIZE_NAMES: LazyLock<Vec<String>> =
+    LazyLock::new(|| MIN_SIZES.map(words::min_size).to_vec());
+static OLD_SIZE_NAMES: LazyLock<Vec<String>> = LazyLock::new(|| {
+    let name = |&n: &u64| match n {
+        0 => fl!("size-and-up", size = words::min_size(OLD_MIN_SIZE)),
+        n => words::min_size(n),
+    };
+    lists::OLD_SIZES.iter().map(name).collect()
+});
+static CHANGED_NAMES: LazyLock<Vec<String>> = LazyLock::new(|| {
+    let name = |a| match a {
+        AgeSel::Over(secs) if secs > lists::YEAR => fl!("over-three-years"),
+        AgeSel::Over(_) => fl!("over-one-year"),
+        _ => fl!("any-time"),
+    };
+    CHANGED.map(name).to_vec()
+});
 
 /// The choices that narrow a list page, set from here and from its chart.
 fn filter_bar<'a>(page: Page, f: ListFilter) -> Element<'a, Message> {
@@ -115,13 +127,12 @@ fn filter_bar<'a>(page: Page, f: ListFilter) -> Element<'a, Message> {
         .category
         .and_then(|c| scanner::Category::ALL.iter().position(|&a| a == c))
         .map_or(0, |i| i + 1);
-    let (sizes, size_names): (&'static [(u64, &'static str)], &'static [&'static str]) =
-        if page == Page::Old {
-            (lists::OLD_SIZES.as_slice(), OLD_SIZE_NAMES.as_slice())
-        } else {
-            (&MIN_SIZES, SIZE_NAMES.as_slice())
-        };
-    let size = sizes.iter().position(|&(n, _)| n == f.min_size);
+    let (sizes, size_names): (&'static [u64], &'static [String]) = if page == Page::Old {
+        (lists::OLD_SIZES.as_slice(), OLD_SIZE_NAMES.as_slice())
+    } else {
+        (&MIN_SIZES, SIZE_NAMES.as_slice())
+    };
+    let size = sizes.iter().position(|&n| n == f.min_size);
     let mut bar = row::with_capacity(5)
         .spacing(sp.space_xs)
         .align_y(Alignment::Center)
@@ -135,17 +146,18 @@ fn filter_bar<'a>(page: Page, f: ListFilter) -> Element<'a, Message> {
             },
         ))
         .push(widget::dropdown(size_names, size, move |i| {
-            edit(FilterEdit::MinSize(sizes[i].0))
+            edit(FilterEdit::MinSize(sizes[i]))
         }));
     if page != Page::Old {
-        let changed = CHANGED.iter().position(|&(a, _)| a == f.age);
+        let changed = CHANGED.iter().position(|&a| a == f.age);
         bar = bar.push(widget::dropdown(
             CHANGED_NAMES.as_slice(),
             changed,
-            move |i| edit(FilterEdit::Changed(CHANGED[i].0)),
+            move |i| edit(FilterEdit::Changed(CHANGED[i])),
         ));
     }
-    let clear = (!f.is_any()).then(|| button::standard("Clear").on_press(edit(FilterEdit::Clear)));
+    let clear =
+        (!f.is_any()).then(|| button::standard(fl!("clear")).on_press(edit(FilterEdit::Clear)));
     bar.push_maybe(clear).wrap().into()
 }
 
@@ -161,7 +173,7 @@ fn chip<'a>(filter: Filter, note: String) -> Element<'a, Message> {
                 .push(text::caption(note))
                 .width(Length::Fill),
         )
-        .push(button::standard("Show all").on_press(Message::ClearFilter))
+        .push(button::standard(fl!("show-all")).on_press(Message::ClearFilter))
         .into()
 }
 
@@ -182,8 +194,8 @@ pub(crate) fn file_list_of<'a>(
     let sp = theme::spacing();
     if rows.is_empty() {
         let says = match app.page {
-            Page::Search => "No results",
-            _ => "Nothing found",
+            Page::Search => fl!("no-results"),
+            _ => fl!("nothing-found"),
         };
         return nothing("system-search-symbolic", says);
     }
@@ -192,12 +204,13 @@ pub(crate) fn file_list_of<'a>(
         let marked = app.marks.has(r.id);
         let selected = app.browse.selected.as_ref().is_some_and(|d| d.id == r.id);
         let sub = if reasons && !r.reason.is_empty() {
-            format!("{} · {}", r.reason, r.folder)
+            let reason = words::said(r.reason);
+            fl!("reason-folder", reason = reason, folder = r.folder.as_str())
         } else {
             r.folder.clone()
         };
         let sub = match r.links {
-            Some(note) => format!("{note} · {sub}"),
+            Some(note) => format!("{} · {sub}", words::link_note(note)),
             None => sub,
         };
         let mut info = format_size(r.size);
@@ -290,7 +303,7 @@ pub(crate) fn cleanup<'a>(
 ) -> Element<'a, Message> {
     let sp = theme::spacing();
     if lists.cleanup.is_empty() && lists.commands.is_empty() {
-        return nothing("edit-clear-all-symbolic", "Nothing to clean up");
+        return nothing("edit-clear-all-symbolic", fl!("nothing-to-clean"));
     }
     let (only, visible, current) = cleanup_entries(app, lists);
     let mut groups = column::with_capacity(visible.len()).spacing(sp.space_xxxs);
@@ -310,7 +323,11 @@ pub(crate) fn cleanup<'a>(
                                     items(trash_held(app, g).len() as u64)
                                 }
                                 0 => items(g.rows.len() as u64),
-                                n => format!("{} · {n} selected", items(g.rows.len() as u64)),
+                                n => fl!(
+                                    "items-selected",
+                                    items = items(g.rows.len() as u64),
+                                    selected = n.to_string()
+                                ),
                             }))
                             .width(Length::Fill),
                     )
@@ -318,10 +335,11 @@ pub(crate) fn cleanup<'a>(
             }
             None => row::with_capacity(1).align_y(Alignment::Center).push(
                 column::with_capacity(2)
-                    .push(text::body("Commands"))
-                    .push(text::caption(format!(
-                        "{} to run yourself",
-                        items(lists.commands.len() as u64)
+                    .push(text::body(fl!("commands")))
+                    .push(text::caption(fl!(
+                        "commands-to-run",
+                        count = (lists.commands.len() as u64),
+                        shown = thousands(lists.commands.len() as u64)
                     )))
                     .width(Length::Fill),
             ),
@@ -341,7 +359,7 @@ pub(crate) fn cleanup<'a>(
     };
     let mut side = column::with_capacity(2).spacing(sp.space_s);
     if let Some(k) = only {
-        side = side.push(chip(Filter::Kind(k), "Showing one kind".into()));
+        side = side.push(chip(Filter::Kind(k), fl!("showing-one-kind")));
     }
     let pane = container(right)
         .padding(sp.space_s)
@@ -353,14 +371,14 @@ pub(crate) fn cleanup<'a>(
             .iter()
             .map(|&i| match lists.cleanup.get(i) {
                 Some(g) => format!("{} · {}", lists::title(g.kind), format_size(g.size)),
-                None => "Commands".into(),
+                None => fl!("commands"),
             })
             .collect();
         let at = visible.iter().position(|&i| i == current);
         let menu = widget::dropdown(names, at, move |n| Message::Group(visible[n]));
         let mut col = column::with_capacity(3).spacing(sp.space_xs).push(menu);
         if let Some(k) = only {
-            col = col.push(chip(Filter::Kind(k), "Showing one kind".into()));
+            col = col.push(chip(Filter::Kind(k), fl!("showing-one-kind")));
         }
         col.push(pane).into()
     } else {
@@ -403,12 +421,12 @@ fn group_pane<'a>(app: &'a App, g: &'a lists::Group, narrow: bool) -> Element<'a
     let trash = g.kind == scanner::CleanupKind::Trash;
     let picks = if trash {
         row::with_capacity(1)
-            .push(button::standard("Empty Trash…").on_press(Message::EmptyTrash(ids)))
+            .push(button::standard(fl!("empty-trash-button")).on_press(Message::EmptyTrash(ids)))
     } else {
         row::with_capacity(2)
             .spacing(sp.space_xs)
-            .push(button::standard("Select all").on_press(Message::MarkAll(ids.clone())))
-            .push(button::standard("Select none").on_press(Message::UnmarkAll(ids)))
+            .push(button::standard(fl!("select-all")).on_press(Message::MarkAll(ids.clone())))
+            .push(button::standard(fl!("select-none")).on_press(Message::UnmarkAll(ids)))
     };
     let head: Element<'a, Message> = if narrow {
         column::with_capacity(2)
@@ -469,7 +487,8 @@ fn trash_list<'a>(app: &'a App, g: &'a lists::Group) -> Element<'a, Message> {
         col = col.push(container(line).padding([sp.space_xxs, sp.space_xs]));
     }
     if more > 0 {
-        let more = format!("{} more", items(more as u64));
+        let shown = thousands(more as u64);
+        let more = fl!("items-more", count = (more as u64), shown = shown);
         col = col.push(container(text::caption(more)).padding([sp.space_xxs, sp.space_xs]));
     }
     widget::scrollable(col).height(Length::Fill).into()
@@ -484,23 +503,21 @@ fn commands(list: &[scanner::CleanupCommand]) -> Element<'_, Message> {
     let mut col = column::with_capacity(list.len() + 1).spacing(sp.space_s);
     col = col.push(
         column::with_capacity(2)
-            .push(text::title4("Commands"))
-            .push(text::caption(
-                "Deepspace does not run these. Copy one, paste it into Terminal and press Enter.",
-            )),
+            .push(text::title4(fl!("commands")))
+            .push(text::caption(fl!("commands-about"))),
     );
     for c in list {
         let mut head = column::with_capacity(2)
-            .push(text::heading(c.title))
-            .push(text::caption(c.about));
+            .push(text::heading(words::said(c.title)))
+            .push(text::caption(words::said(c.about)));
         if let Some(size) = c.size {
-            head = head.push(text::caption(format!("Up to {}", format_size(size))));
+            head = head.push(text::caption(fl!("up-to", size = format_size(size))));
         }
         let top = row::with_capacity(2)
             .spacing(sp.space_xs)
             .align_y(Alignment::Start)
             .push(head.width(Length::Fill))
-            .push(button::standard("Copy").on_press(Message::CopyText(c.command.clone())));
+            .push(button::standard(fl!("copy")).on_press(Message::CopyText(c.command.clone())));
         col = col.push(
             container(
                 column::with_capacity(2)
@@ -520,16 +537,16 @@ pub(crate) fn grew(app: &App) -> Element<'_, Message> {
     let sp = theme::spacing();
     let Some(g) = &app.grew else {
         let wait = if app.walk.as_ref().is_some_and(|w| w.progress().canceled) {
-            "This scan was stopped, so it can't be compared"
+            fl!("stopped-cant-compare")
         } else {
-            "Comparing…"
+            fl!("comparing")
         };
         return nothing("go-up-symbolic", wait);
     };
     let about = g
         .since
         .and_then(date_time)
-        .map(|day| format!("Changed since {day}, sizes on disk"));
+        .map(|day| fl!("changed-since", date = day));
     let mut list = column::with_capacity(g.changes.len());
     let root = app.root_path().unwrap_or_default();
     let tree = app.walk.as_ref().map(|w| w.tree());
@@ -567,22 +584,19 @@ pub(crate) fn grew(app: &App) -> Element<'_, Message> {
     }
     let mut col = column::with_capacity(4)
         .spacing(sp.space_xxs)
-        .push(text::title4("What grew"))
+        .push(text::title4(fl!("page-grew")))
         .push_maybe(about.map(text::caption));
     if let Some(e) = &g.error {
         col = col.push(text::caption(e.as_str()));
     }
     if g.since.is_none() {
         col = col.push(
-            empty::page("go-up-symbolic", "Nothing to compare yet")
-                .line("Scan this folder again later")
+            empty::page("go-up-symbolic", fl!("nothing-to-compare"))
+                .line(fl!("scan-later"))
                 .view(),
         );
     } else if g.changes.is_empty() {
-        col = col.push(nothing(
-            "go-up-symbolic",
-            "No folder grew or shrank by 10 MB or more",
-        ));
+        col = col.push(nothing("go-up-symbolic", fl!("nothing-grew")));
     } else if !g.changes.is_empty() {
         col = col.push(widget::scrollable(list).height(Length::Fill));
     }

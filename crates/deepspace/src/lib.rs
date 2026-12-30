@@ -1,5 +1,9 @@
 #![cfg_attr(not(test), warn(clippy::print_stderr, clippy::print_stdout))]
 
+// First, so every module below sees `fl!`.
+#[macro_use]
+mod fl;
+
 pub mod actions;
 pub mod admin;
 pub mod app;
@@ -25,6 +29,7 @@ pub mod thumbs;
 pub mod treemap;
 pub mod treemap_view;
 pub mod view;
+pub mod words;
 
 pub const APP_NAME: &str = "Deepspace";
 pub const APP_ID: &str = "dev.kuiperbelt.Deepspace";

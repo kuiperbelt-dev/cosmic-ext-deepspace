@@ -16,13 +16,13 @@ pub(crate) fn info() -> About {
         .icon(icon::from_name(crate::APP_ID))
         .version(env!("CARGO_PKG_VERSION"))
         .author("Preston Brown")
-        .comments("Disk usage viewer for the COSMIC™ desktop")
+        .comments(fl!("about-comments"))
         .license("GPL-3.0-or-later")
         .license_url("https://spdx.org/licenses/GPL-3.0-or-later")
         .links([
-            ("Source code", REPOSITORY.to_string()),
+            (fl!("source-code"), REPOSITORY.to_string()),
             (
-                "Send feedback",
+                fl!("send-feedback"),
                 feedback_link("deepspace", env!("CARGO_PKG_VERSION")),
             ),
         ])
@@ -31,8 +31,8 @@ pub(crate) fn info() -> About {
 fn shortcuts<'a>() -> Element<'a, Message> {
     let sections = GROUPS.map(|group| {
         let keys = KEYS.iter().filter(|b| b.group == group);
-        keys.fold(settings::section().title(group), |section, b| {
-            section.add(settings::item(b.label, text::body(b.shown)))
+        keys.fold(settings::section().title(group.title()), |section, b| {
+            section.add(settings::item((b.label)(), text::body((b.shown)())))
         })
         .into()
     });
@@ -43,11 +43,10 @@ pub(crate) fn drawer(app: &App, which: Drawer) -> drawer::Drawer<'_, Message> {
     match which {
         Drawer::About => drawer::drawer(
             widget::about(&app.about, |url| Message::OpenLink(url.to_string())),
-            "Close",
+            fl!("close"),
             Message::CloseDrawer,
         ),
-        Drawer::Shortcuts => {
-            drawer::drawer(shortcuts(), "Close", Message::CloseDrawer).title("Keyboard shortcuts")
-        }
+        Drawer::Shortcuts => drawer::drawer(shortcuts(), fl!("close"), Message::CloseDrawer)
+            .title(fl!("keyboard-shortcuts")),
     }
 }

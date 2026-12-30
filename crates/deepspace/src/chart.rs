@@ -41,10 +41,10 @@ pub enum Extra {
 }
 
 impl Extra {
-    pub fn name(self) -> &'static str {
+    pub fn name(self) -> String {
         match self {
-            Extra::Free => "Free space",
-            Extra::Hidden => "Hidden space",
+            Extra::Free => fl!("free-space"),
+            Extra::Hidden => fl!("hidden-space"),
         }
     }
 }

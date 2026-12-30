@@ -4,7 +4,8 @@
 //! itself and a toast tells what was done, with Undo for what is in the Trash. Items that failed only for lack of permission
 //! can then be deleted with administrator rights, after their own yes.
 
-use crate::view::{items, thousands};
+use crate::view::thousands;
+use crate::words;
 use scanner::format_size;
 use scanner::fs_filter::MountTable;
 use scanner::{Failure, NodeId, NodeKind, Removal, Removed, Target, TrashContent};
@@ -364,7 +365,7 @@ impl Review {
     /// when it was: not for a file that has another name.
     pub fn removed_text(&self) -> Option<String> {
         if self.emptying && self.emptied() {
-            return Some("Trash emptied".into());
+            return Some(fl!("trash-emptied"));
         }
         let as_user = self.removed.len() - self.admin_removed;
         let mut parts = Vec::new();
@@ -374,34 +375,41 @@ impl Review {
             let done = self.items.iter().filter(|i| self.removed.contains(&i.id));
             let gone = self.counted_items(done);
             if gone > 0 {
-                parts.push(format!("{} deleted from the Trash", items(gone)));
+                parts.push(fl!(
+                    "deleted-from-trash",
+                    count = gone,
+                    shown = thousands(gone)
+                ));
             }
         } else if as_user > 0 {
-            let verb = match self.how {
-                Removal::Trash => "moved to the Trash",
-                Removal::Permanent => "deleted",
-            };
-            parts.push(format!("{} {verb}", items(as_user as u64)));
+            let (n, shown) = (as_user as u64, thousands(as_user as u64));
+            parts.push(match self.how {
+                Removal::Trash => fl!("moved-to-trash", count = n, shown = shown),
+                Removal::Permanent => fl!("items-deleted", count = n, shown = shown),
+            });
         }
         if self.admin_removed > 0 {
-            parts.push(format!(
-                "{} deleted as administrator",
-                items(self.admin_removed as u64)
-            ));
+            let n = self.admin_removed as u64;
+            parts.push(fl!("deleted-as-admin", count = n, shown = thousands(n)));
         }
         if partly > 0 {
-            let more = if parts.is_empty() { "" } else { "more " };
-            let files = if partly == 1 { "file" } else { "files" };
-            parts.push(format!("{} {more}{files} deleted", thousands(partly)));
+            let shown = thousands(partly);
+            parts.push(if parts.is_empty() {
+                fl!("files-deleted", count = partly, shown = shown)
+            } else {
+                fl!("more-files-deleted", count = partly, shown = shown)
+            });
         }
         let freed = match self.how {
             Removal::Trash => self.admin_freed,
             Removal::Permanent => self.freed,
         } + self.failed.iter().map(|(_, f)| f.freed).sum::<u64>();
         if freed > 0 {
-            parts.push(format!("{} freed", format_size(freed)));
+            parts.push(fl!("size-freed", size = format_size(freed)));
         }
-        (!parts.is_empty()).then(|| parts.join(", "))
+        parts
+            .into_iter()
+            .reduce(|first, second| fl!("joined-parts", first = first, second = second))
     }
 
     /// Something of an item that could not be removed as a whole is gone.
@@ -410,38 +418,38 @@ impl Review {
     }
 
     /// What to say when no count says what was done.
-    pub fn nothing_text(&self) -> &'static str {
+    pub fn nothing_text(&self) -> String {
         match self.partly() {
-            true => "Part of it is deleted",
-            false => "Nothing was deleted",
+            true => fl!("part-deleted"),
+            false => fl!("nothing-deleted"),
         }
     }
 
     /// What became of the rest, where not everything asked for is gone.
     pub fn kept_text(&self) -> Option<String> {
         if self.emptying && self.left > 0 && self.failed.is_empty() {
-            let new = match self.left {
-                1 => "1 new item was".to_string(),
-                n => format!("{} new items were", thousands(n)),
-            };
-            return Some(format!("{new} kept"));
+            let shown = thousands(self.left);
+            return Some(fl!("new-items-kept", count = self.left, shown = shown));
         }
-        self.partly().then(|| "The rest was kept".to_string())
+        self.partly().then(|| fl!("rest-kept"))
     }
 
     /// The Trash folders not emptied for another reason than a failure.
-    pub fn left_alone(&self) -> impl Iterator<Item = (&Item, &'static str)> {
+    pub fn left_alone(&self) -> impl Iterator<Item = (&Item, String)> {
         let failed = |i: &Item| self.failed.iter().any(|(p, _)| *p == i.target.path);
         self.items
             .iter()
             .filter(move |i| self.emptying && !self.removed.contains(&i.id) && !failed(i))
-            .map(|i| (i, i.refused.unwrap_or("Stopped before it was emptied")))
+            .map(|i| {
+                let why = i.refused.map(words::said);
+                (i, why.unwrap_or_else(|| fl!("stopped-before-emptied")))
+            })
     }
 
     /// What to add when something went to the Trash, where it still takes its
     /// space.
-    pub fn trash_note(&self) -> Option<&'static str> {
-        (!self.trashed.is_empty()).then_some("Empty the Trash to free the space")
+    pub fn trash_note(&self) -> Option<String> {
+        (!self.trashed.is_empty()).then(|| fl!("empty-to-free"))
     }
 
     /// What went to the Trash, as it was, the last moved first.

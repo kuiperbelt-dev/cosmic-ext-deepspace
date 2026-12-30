@@ -1,7 +1,7 @@
 //! The state behind a scan's progress bar: how far along it is, and the
 //! time left, when the scan has an expected size.
 
-use scanner::{fraction, left_text, Basis, Expected, Remaining};
+use scanner::{fraction, time_left, Basis, Expected, Remaining};
 use std::time::Duration;
 
 #[derive(Clone, Debug, Default)]
@@ -24,13 +24,14 @@ impl ScanBar {
 
     /// The line under the bar: the time left, once there is an estimate.
     pub fn left_text(&self) -> Option<String> {
-        self.left.map(left_text)
+        self.left
+            .map(|left| crate::words::time_left(time_left(left)))
     }
 
     /// What the estimate rests on, worth saying only for a folder.
-    pub fn basis_text(&self) -> Option<&'static str> {
+    pub fn basis_text(&self) -> Option<String> {
         match self.basis? {
-            Basis::LastScan => Some("Compared with the last scan"),
+            Basis::LastScan => Some(fl!("compared-with-last")),
             Basis::Disk => None,
         }
     }

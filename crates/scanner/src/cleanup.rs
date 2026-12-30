@@ -8,6 +8,7 @@ use crate::event::NodeKind;
 use crate::remove::{in_a_trash, system_refusal, FileState};
 use crate::rmtree::{TRASH_PARTS, TRASH_SIZES};
 use crate::tree::{NodeId, Tree, ROOT};
+use crate::why;
 use crate::SizeMode;
 use std::collections::HashSet;
 use std::io::Read;
@@ -223,12 +224,12 @@ fn named_child(tree: &Tree, dir: NodeId, name: &str) -> Option<NodeId> {
 
 fn package_caches(tree: &Tree, dirs: &CleanupDirs, out: &mut Vec<CleanupItem>) {
     let list: [(PathBuf, &'static str); 6] = [
-        (dirs.cargo.join("registry"), "Downloaded Rust crates"),
-        (dirs.home.join(".npm/_cacache"), "npm download cache"),
-        (dirs.home.join(".gradle/caches"), "Gradle cache"),
-        (dirs.cache.join("pip"), "pip download cache"),
-        (dirs.cache.join("uv"), "uv download cache"),
-        (dirs.home.join("go/pkg/mod"), "Downloaded Go modules"),
+        (dirs.cargo.join("registry"), why::R_RUST),
+        (dirs.home.join(".npm/_cacache"), why::R_NPM),
+        (dirs.home.join(".gradle/caches"), why::R_GRADLE),
+        (dirs.cache.join("pip"), why::R_PIP),
+        (dirs.cache.join("uv"), why::R_UV),
+        (dirs.home.join("go/pkg/mod"), why::R_GO),
     ];
     for (path, reason) in list {
         if let Some(id) = dir_at(tree, &path) {
@@ -265,7 +266,7 @@ fn app_caches(tree: &Tree, dirs: &CleanupDirs, out: &mut Vec<CleanupItem>) {
         out.extend(entries.map(|id| CleanupItem {
             id,
             kind: CleanupKind::AppCache,
-            reason: "App cache, rebuilt when needed",
+            reason: why::R_APP_CACHE,
             title: None,
         }));
     }
@@ -298,7 +299,7 @@ fn old_downloads(tree: &Tree, dirs: &CleanupDirs, now: u64, out: &mut Vec<Cleanu
             .map(|id| CleanupItem {
                 id,
                 kind: CleanupKind::OldDownloads,
-                reason: "Not modified for 90 days",
+                reason: why::R_OLD_DOWNLOAD,
                 title: None,
             }),
     );
@@ -327,7 +328,7 @@ fn trash(tree: &Tree, dirs: &CleanupDirs, out: &mut Vec<CleanupItem>) {
         out.push(CleanupItem {
             id,
             kind: CleanupKind::Trash,
-            reason: "Already in the trash",
+            reason: why::R_IN_TRASH,
             title: None,
         })
     };
@@ -385,16 +386,16 @@ fn markers(tree: &Tree, dir: NodeId) -> Markers {
 
 fn build_reason(tree: &Tree, name: &str, beside: Markers, inside: Markers) -> Option<&'static str> {
     match name {
-        "target" if beside.cargo_toml => return Some("Rust build output"),
-        "node_modules" if beside.package_json => return Some("Node packages, restored by npm"),
-        ".venv" | "venv" if inside.pyvenv_cfg => return Some("Python virtual environment"),
-        "build" if inside.cmake_cache => return Some("CMake build folder"),
+        "target" if beside.cargo_toml => return Some(why::R_CARGO),
+        "node_modules" if beside.package_json => return Some(why::R_NODE),
+        ".venv" | "venv" if inside.pyvenv_cfg => return Some(why::R_VENV),
+        "build" if inside.cmake_cache => return Some(why::R_CMAKE),
         _ => {}
     }
     inside
         .cache_tag
         .filter(|&tag| has_cachedir_signature(&tree.path(tag)))
-        .map(|_| "Marked as temporary by the program that made it")
+        .map(|_| why::R_TAGGED)
 }
 
 /// A tag counts only when it is a regular file that starts with the

@@ -158,15 +158,13 @@ fn dropped_line(changed: &[PathBuf], alone: &[PathBuf]) -> Option<String> {
     };
     match (changed, alone) {
         ([], []) => None,
-        ([one], []) => Some(format!("{} changed and is no longer selected.", name(one))),
-        ([], [one]) => Some(format!(
-            "No other copy of {} is left, so it is no longer selected.",
-            name(one)
-        )),
-        _ => Some(format!(
-            "{} changed and are no longer selected.",
-            crate::view::items((changed.len() + alone.len()) as u64)
-        )),
+        ([one], []) => Some(fl!("changed-one", name = name(one))),
+        ([], [one]) => Some(fl!("no-other-copy", name = name(one))),
+        _ => {
+            let n = (changed.len() + alone.len()) as u64;
+            let shown = crate::view::thousands(n);
+            Some(fl!("changed-many", count = n, shown = shown))
+        }
     }
 }
 

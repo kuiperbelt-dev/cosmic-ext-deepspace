@@ -6,6 +6,7 @@
 use crate::cleanup::{newest_mtime, CleanupDirs, CleanupItem, CleanupKind};
 use crate::event::NodeKind;
 use crate::tree::{NodeId, Tree};
+use crate::why;
 use crate::SizeMode;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -211,7 +212,7 @@ pub(crate) fn flatpak_leftovers(tree: &Tree, dirs: &CleanupDirs, out: &mut Vec<C
             .map(|id| CleanupItem {
                 id,
                 kind: CleanupKind::FlatpakLeftover,
-                reason: "Data of an app that is no longer installed",
+                reason: why::R_REMOVED_APP,
                 title: Some(format!("Flatpak: {}", tree.name(id).to_string_lossy())),
             }),
     );
@@ -270,12 +271,8 @@ pub(crate) fn editor_caches(tree: &Tree, dirs: &CleanupDirs, out: &mut Vec<Clean
     };
     for config in configs {
         for (apps, caches, reason) in [
-            (EDITORS, EDITOR_CACHES, "Editor cache, rebuilt when needed"),
-            (
-                ELECTRON_APPS,
-                ELECTRON_CACHES,
-                "App cache, rebuilt when needed",
-            ),
+            (EDITORS, EDITOR_CACHES, why::R_EDITOR),
+            (ELECTRON_APPS, ELECTRON_CACHES, why::R_APP_CACHE),
         ] {
             for (dir, app) in apps {
                 push(dir_at(tree, &config.join(dir)), caches, app, reason);
@@ -291,12 +288,7 @@ pub(crate) fn editor_caches(tree: &Tree, dirs: &CleanupDirs, out: &mut Vec<Clean
             });
             for p in profiles {
                 let shown = format!("{app} ({})", tree.name(p).to_string_lossy());
-                push(
-                    Some(p),
-                    BROWSER_CACHES,
-                    &shown,
-                    "Browser cache, rebuilt when needed",
-                );
+                push(Some(p), BROWSER_CACHES, &shown, why::R_BROWSER);
             }
         }
     }
@@ -317,15 +309,15 @@ pub(crate) fn system_caches(tree: &Tree, dirs: &CleanupDirs, now: u64, out: &mut
         for f in tree.children(d).filter(|&f| {
             tree.kind(f) == NodeKind::File && tree.name(f).as_encoded_bytes().ends_with(b".deb")
         }) {
-            push(f, "Downloaded package file");
+            push(f, why::R_PACKAGE_FILE);
         }
     }
     if let Some(d) = dir_at(tree, &root.join("var/cache/dnf")) {
-        push(d, "Package manager cache");
+        push(d, why::R_PACKAGE_MANAGER);
     }
     if let Some(d) = dir_at(tree, &root.join("var/lib/systemd/coredump")) {
         for f in tree.children(d).filter(|&f| tree.kind(f) == NodeKind::File) {
-            push(f, "Crash dump");
+            push(f, why::R_CRASH);
         }
     }
     if let Some(d) = dir_at(tree, &root.join("var/tmp")) {
@@ -333,7 +325,7 @@ pub(crate) fn system_caches(tree: &Tree, dirs: &CleanupDirs, now: u64, out: &mut
         for c in tree.children(d).filter(|&c| {
             now.saturating_sub(newest_mtime(tree, c)) >= limit && !is_session_temp(tree.name(c))
         }) {
-            push(c, "Temporary file not changed for 30 days");
+            push(c, why::R_TMP);
         }
     }
 }
@@ -378,8 +370,8 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
 
     if f.has("flatpak") {
         add(
-            "Leftover parts of Flatpak apps",
-            "Shared parts that no installed app needs.",
+            why::C_FLATPAK,
+            why::C_FLATPAK_ABOUT,
             "flatpak uninstall --unused",
             None,
         );
@@ -387,8 +379,8 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
     let docker = dirs_in_tree(&[root.join("var/lib/docker")]);
     if f.has("docker") || !docker.is_empty() {
         add(
-            "Docker images and containers",
-            "Stopped containers, unused networks, dangling images and build cache.",
+            why::C_DOCKER,
+            why::C_DOCKER_ABOUT,
             "docker system prune",
             sum(docker),
         );
@@ -399,8 +391,8 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
     ]);
     if f.has("podman") || !podman.is_empty() {
         add(
-            "Podman images and containers",
-            "Stopped containers, unused pods and dangling images.",
+            why::C_PODMAN,
+            why::C_PODMAN_ABOUT,
             "podman system prune",
             sum(podman),
         );
@@ -408,8 +400,8 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
     let journal = dirs_in_tree(&[root.join("var/log/journal")]);
     if f.has("journalctl") || !journal.is_empty() {
         add(
-            "Old system logs",
-            "Deletes logs older than four weeks.",
+            why::C_JOURNAL,
+            why::C_JOURNAL_ABOUT,
             "sudo journalctl --vacuum-time=4weeks",
             sum(journal),
         );
@@ -419,16 +411,16 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
     let dnf_system = f.has("dnf") && !apt_system;
     if apt_system && !f.other_kernels.is_empty() {
         add(
-            "Old versions of the system core (kernels)",
-            "Versions that are no longer needed.",
+            why::C_KERNELS,
+            why::C_KERNELS_APT_ABOUT,
             "sudo apt autoremove --purge",
             sum(old_kernel_nodes(tree, dirs)),
         );
     }
     if dnf_system && f.other_kernels.len() > 1 {
         add(
-            "Old versions of the system core (kernels)",
-            "Versions older than the two newest.",
+            why::C_KERNELS,
+            why::C_KERNELS_DNF_ABOUT,
             "sudo dnf remove --oldinstallonly --limit=2",
             None,
         );
@@ -440,26 +432,16 @@ pub fn cleanup_commands(tree: &Tree, dirs: &CleanupDirs) -> Vec<CleanupCommand> 
             cmd.push_str(&format!("\nsudo snap remove {name} --revision={rev}"));
             files.extend(tree.find(&root.join(format!("var/lib/snapd/snaps/{name}_{rev}.snap"))));
         }
-        add(
-            "Old versions of Snap apps",
-            "Snap keeps them after an update. Run the list first to check.",
-            &cmd,
-            sum(files),
-        );
+        add(why::C_SNAP, why::C_SNAP_ABOUT, &cmd, sum(files));
     }
     let apt = dirs_in_tree(&[root.join("var/cache/apt/archives")]);
     if apt_system {
-        add(
-            "Downloaded apt packages",
-            "Package files apt keeps after installing.",
-            "sudo apt clean",
-            sum(apt),
-        );
+        add(why::C_APT, why::C_APT_ABOUT, "sudo apt clean", sum(apt));
     }
     if dnf_system {
         add(
-            "Downloaded dnf packages",
-            "Package files dnf keeps after installing.",
+            why::C_DNF,
+            why::C_DNF_ABOUT,
             "sudo dnf clean packages",
             sum(dnf_package_dirs(tree, root)),
         );

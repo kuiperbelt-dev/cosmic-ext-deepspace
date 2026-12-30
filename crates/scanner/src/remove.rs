@@ -12,6 +12,7 @@ use crate::rmtree::{
     Identity,
 };
 pub use crate::rmtree::{Failure, FileState, TrashContent, Watch};
+use crate::why;
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -166,7 +167,7 @@ pub fn admin_refusal(path: &Path, home: &Path) -> Option<&'static str> {
                 .iter()
                 .any(|a| p.starts_with(a) && p != Path::new(a));
         let refused = !open || session_temp(p);
-        refused.then_some("Not removed as administrator: it belongs to the system or another user")
+        refused.then_some(why::ADMIN_NOT_ALLOWED)
     })
 }
 
@@ -186,14 +187,14 @@ fn session_temp(p: &Path) -> bool {
 /// meant for the user.
 pub fn refusal(path: &Path, home: &Path, mounts: &MountTable) -> Option<&'static str> {
     if !path.is_absolute() {
-        return Some("The path is not complete");
+        return Some(why::PATH_INCOMPLETE);
     }
     if path.components().any(|c| c == Component::ParentDir) {
-        return Some("The path contains \"..\"");
+        return Some(why::PATH_DOTDOT);
     }
     let plain: PathBuf = path.components().collect();
     if plain.parent().is_none() {
-        return Some("The root folder cannot be removed");
+        return Some(why::ROOT_FOLDER);
     }
     let mut forms = vec![plain.clone()];
     if let Some(c) = canonical_form(&plain) {
@@ -203,7 +204,7 @@ pub fn refusal(path: &Path, home: &Path, mounts: &MountTable) -> Option<&'static
     }
     let homes = home_forms(home);
     if homes.is_empty() {
-        return Some("The home folder is not known");
+        return Some(why::HOME_UNKNOWN);
     }
     forms
         .iter()
@@ -232,13 +233,13 @@ fn home_forms(home: &Path) -> Vec<PathBuf> {
 
 fn refusal_of_normal(p: &Path, homes: &[PathBuf], mounts: &MountTable) -> Option<&'static str> {
     if p.parent().is_none() {
-        return Some("The root folder cannot be removed");
+        return Some(why::ROOT_FOLDER);
     }
     if mounts.has_mount_at_or_below(p) {
-        return Some("A mounted disk is here or inside");
+        return Some(why::MOUNTED);
     }
     if homes.iter().any(|h| h.starts_with(p)) {
-        return Some("The home folder, or a folder that holds it");
+        return Some(why::HOME_FOLDER);
     }
     system_refusal(p)
 }
@@ -253,7 +254,7 @@ pub(crate) fn system_refusal(p: &Path) -> Option<&'static str> {
     if !SYSTEM_TOP.contains(&top) {
         return None;
     }
-    let system = Some("A system folder");
+    let system = Some(why::SYSTEM_FOLDER);
     if rest.is_empty() {
         return system;
     }
@@ -276,7 +277,7 @@ pub(crate) fn system_refusal(p: &Path) -> Option<&'static str> {
         }
         // Other people's home folders.
         if top == "home" {
-            return Some("Another user's folder");
+            return Some(why::OTHER_USER);
         }
     }
     None
@@ -285,7 +286,7 @@ pub(crate) fn system_refusal(p: &Path) -> Option<&'static str> {
 /// Counts what the Trash folder `target` holds. The error says why nothing
 /// of it can be deleted.
 pub fn trash_content(target: &Target) -> Result<TrashContent, &'static str> {
-    let (parent, name) = resolve(&target.path).map_err(|_| "it can't be found")?;
+    let (parent, name) = resolve(&target.path).map_err(|_| why::NOT_FOUND)?;
     read_trash(&parent, &name, target.expect().id)
 }
 
@@ -308,7 +309,7 @@ pub fn remove_watched(
             "The mounted disks could not be listed: {}",
             plain(&e)
         );
-        "The disks could not be listed.".to_string()
+        why::DISKS_UNLISTED.to_string()
     })?;
     let refuse = |p: &Path| refusal(p, home, &mounts);
     remove_unless(refuse, target, how, home, &mounts, trash_item, watch)
@@ -323,7 +324,7 @@ pub fn remove_as_admin(target: &Target, home: &Path) -> Result<Removed, Failure>
             "The mounted disks could not be listed: {}",
             plain(&e)
         );
-        "The disks could not be listed.".to_string()
+        why::DISKS_UNLISTED.to_string()
     })?;
     let refuse = |p: &Path| refusal(p, home, &mounts).or_else(|| admin_refusal(p, home));
     remove_unless(
@@ -391,7 +392,7 @@ fn trash_reason(e: &trash::Error) -> String {
         trash::Error::Os { description, .. } | trash::Error::Unknown { description } => {
             description.clone()
         }
-        _ => "it could not be moved to the Trash".into(),
+        _ => why::NOT_TRASHED.into(),
     }
 }
 
@@ -436,25 +437,20 @@ fn remove_unless(
         let newest =
             newest_mtime(&parent, &name, target.dev).map_err(|e| Failure::of(&e, &name))?;
         if newest.any() > seen {
-            return Err(
-                format!("{shown}: something in it changed since the scan; scan again").into(),
-            );
+            return Err(format!("{shown}: {}", why::CHANGED_INSIDE).into());
         }
     }
     if how == Removal::Trash {
         let home_trash = data_home(home).join("Trash");
         if in_trash(&real, home) {
-            return Err(format!("{shown}: it is already in a Trash; delete it permanently").into());
+            return Err(format!("{shown}: {}", why::ALREADY_IN_TRASH).into());
         }
         let dev_of = |p: &Path| std::fs::metadata(p).ok().map(|m| m.dev());
         if home_trash.starts_with(&real) {
-            return Err(format!("{shown}: this folder contains the Trash").into());
+            return Err(format!("{shown}: {}", why::CONTAINS_TRASH).into());
         }
         if !trash_on_same_device(&real, &home_trash, target.dev, mounts, dev_of) {
-            return Err(format!(
-                "{shown}: there is no Trash on this disk. Delete it permanently instead"
-            )
-            .into());
+            return Err(format!("{shown}: {}", why::NO_TRASH_HERE).into());
         }
     }
     // The Trash is reached by path again after the check above, so a folder
@@ -483,7 +479,7 @@ fn remove_unless(
                 let denied = !can_change(&parent) || kept_by_sticky(&parent, &name);
                 // A folder closed to its own user refuses the move itself.
                 let why = match denied || e == "Permission denied" {
-                    true => "you can't change this folder",
+                    true => why::CANNOT_CHANGE_FOLDER,
                     false => &e,
                 };
                 Failure {
@@ -608,8 +604,8 @@ pub fn home_of(uid: u32) -> Option<PathBuf> {
 /// The canonical parent folder and the name inside it.
 pub(crate) fn resolve(path: &Path) -> Result<(PathBuf, OsString), Failure> {
     let flat: PathBuf = path.components().collect();
-    let name = flat.file_name().ok_or("The path has no name")?.to_owned();
-    let parent = flat.parent().ok_or("The path has no folder")?;
+    let name = flat.file_name().ok_or(why::PATH_NO_NAME)?.to_owned();
+    let parent = flat.parent().ok_or(why::PATH_NO_FOLDER)?;
     let parent = parent.canonicalize().map_err(|e| Failure::of(&e, &name))?;
     Ok((parent, name))
 }

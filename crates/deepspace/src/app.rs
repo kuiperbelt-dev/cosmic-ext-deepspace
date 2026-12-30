@@ -10,7 +10,7 @@ use crate::prefs::{self, ChartKind};
 use crate::review::{Review, Stage};
 use crate::scanbar::ScanBar;
 use crate::shape::{self, Sidebar};
-use crate::{actions, chart, preview, recents, sunburst, view};
+use crate::{actions, chart, preview, recents, sunburst, view, words};
 use cosmic::app::{Core, Task};
 use cosmic::iced::keyboard;
 use cosmic::iced::widget::canvas::Cache;
@@ -412,16 +412,16 @@ impl App {
             Err(e) => {
                 self.note = Some(match e.kind() {
                     std::io::ErrorKind::NotFound => {
-                        format!("This folder no longer exists: {}", path.display())
+                        fl!("folder-gone", path = path.display().to_string())
                     }
                     // The scanner's own sentence about this folder.
-                    std::io::ErrorKind::InvalidInput => e.to_string(),
+                    std::io::ErrorKind::InvalidInput => words::said(&e.to_string()),
                     std::io::ErrorKind::PermissionDenied => {
-                        format!("You don't have permission to scan {}.", path.display())
+                        fl!("no-permission-to-scan", path = path.display().to_string())
                     }
                     kind => {
                         cosmic_ext_log::error!("scan-failed", "The scan failed: {kind}");
-                        format!("Can't scan {}.", path.display())
+                        fl!("cant-scan", path = path.display().to_string())
                     }
                 });
                 // The start page still needs its disks.
@@ -684,10 +684,8 @@ impl App {
         if let Some(&first) = freed.first() {
             let name = tree.name(first).to_string_lossy();
             self.note = Some(match freed.len() - 1 {
-                0 => format!("One copy of each duplicate stays, so {name} is no longer selected."),
-                more => format!(
-                    "One copy of each duplicate stays, so {name} and {more} more are no longer selected."
-                ),
+                0 => fl!("one-copy-stays-one", name = name),
+                more => fl!("one-copy-stays-more", name = name, more = more.to_string()),
             });
         }
         for p in self.dupes.premark(&tree, &mut self.marks, picks) {
@@ -768,8 +766,7 @@ impl App {
             return;
         }
         if self.dupes.blocked(&tree, &self.marks, id) {
-            self.note =
-                Some("One copy of each duplicate stays. Deselect another copy first.".into());
+            self.note = Some(fl!("one-copy-stays"));
             return;
         }
         self.marks.add(&tree, id);
@@ -783,7 +780,8 @@ impl App {
             }
             Err(e) => {
                 self.marks.remove(id);
-                self.note = Some(format!("{}: {e}", tree.name(id).to_string_lossy()));
+                let said = format!("{}: {e}", tree.name(id).to_string_lossy());
+                self.note = Some(words::said(&said));
             }
         }
     }
@@ -821,7 +819,7 @@ impl App {
                     "disks-unlisted",
                     "The mounted disks could not be listed: {e}"
                 );
-                self.note = Some("The disks could not be listed.".into());
+                self.note = Some(fl!("disks-unlisted"));
             }
         }
     }
@@ -1285,7 +1283,10 @@ impl App {
                     for &id in &ids {
                         match current_target(&tree.path(id), tree.kind(id), tree.mtime(id)) {
                             Ok(t) => drop(self.targets.insert(id, t)),
-                            Err(e) => self.note = Some(format!("Trash: {e}")),
+                            Err(e) => {
+                                let why = words::said(&e.to_string());
+                                self.note = Some(fl!("trash-error", why = why));
+                            }
                         }
                     }
                 }
@@ -1516,8 +1517,8 @@ impl App {
                     Some(mut c) => c
                         .spawn()
                         .err()
-                        .map(|e| format!("The terminal didn't start: {e}")),
-                    None => Some("No terminal app was found".into()),
+                        .map(|e| fl!("terminal-failed", error = e.to_string())),
+                    None => Some(fl!("no-terminal")),
                 };
             }
             Message::CopyPath(path) => {
@@ -1597,7 +1598,7 @@ impl App {
             Message::OpenLink(url) => {
                 self.note = actions::open_with_default(Path::new(&url))
                     .err()
-                    .map(|e| format!("The link didn't open: {e}"));
+                    .map(|e| fl!("link-failed", error = e.to_string()));
             }
         }
         Task::none()
@@ -1718,9 +1719,7 @@ pub fn current_target(path: &Path, kind: NodeKind, mtime: u64) -> std::io::Resul
     if t.kind == kind && same_time {
         Ok(t)
     } else {
-        Err(std::io::Error::other(
-            "it changed since the scan; scan again",
-        ))
+        Err(std::io::Error::other(scanner::why::CHANGED_SINCE_SCAN))
     }
 }
 
@@ -1734,7 +1733,7 @@ pub(crate) fn mtime_of(path: &Path) -> Option<u64> {
 async fn pick_folder() -> Option<PathBuf> {
     use cosmic::dialog::file_chooser::open::Dialog;
     let picked = Dialog::new()
-        .title("Choose a folder to scan")
+        .title(fl!("choose-folder-title"))
         .open_folder()
         .await
         .ok()?;

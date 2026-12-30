@@ -151,7 +151,8 @@ impl Sunburst<'_> {
             return;
         }
         let held = b.rows.len() + b.rest_count;
-        let text = format!("{} smaller items", crate::view::thousands(held as u64));
+        let shown = crate::view::thousands(held as u64);
+        let text = fl!("smaller-items", count = (held as u64), shown = shown);
         let mid = (chart::edge(s.ring as f32) + chart::edge(s.ring as f32 + 1.0)) / 2.0;
         // Under the middle, where the ring runs level.
         let at = disk.at((s.start + s.end) / 2.0, mid);

@@ -110,10 +110,7 @@ impl Guard {
         };
         touched.into_iter().find(|g| !self.has_keeper(g)).map(|g| {
             let name = g.copies[0].0.file_name().unwrap_or_default();
-            format!(
-                "No other copy of {} is left that is unchanged, so this one was left alone.",
-                name.to_string_lossy()
-            )
+            fl!("no-other-copy-unchanged", name = name.to_string_lossy())
         })
     }
 

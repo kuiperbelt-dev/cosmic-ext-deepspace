@@ -24,6 +24,7 @@ pub mod size;
 pub mod tree;
 pub mod types;
 pub mod walk;
+pub mod why;
 
 pub use cleanup::{
     age_checked, cleanup, file_seen, trash_contents, CleanupDirs, CleanupItem, CleanupKind,
@@ -32,7 +33,7 @@ pub use cleanup_linux::{cleanup_commands, CleanupCommand, SystemFacts};
 pub use disks::{disks, Disk};
 pub use dupes::{Dupes, FileCopy};
 pub use estimate::{
-    choose_expected, expected_for, fraction, left_text, Basis, Expected, Remaining,
+    choose_expected, expected_for, fraction, time_left, Basis, Expected, Remaining, TimeLeft,
 };
 pub use event::{event_to_line, parse_progress_line, progress_line, Node, NodeKind, ScanEvent};
 pub use find::{largest_files, search, FileFilter};

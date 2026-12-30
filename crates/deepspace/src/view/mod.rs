@@ -65,14 +65,7 @@ pub(crate) fn one_line<'a>(t: widget::Text<'a, cosmic::Theme>) -> widget::Text<'
         .ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)))
 }
 
-/// "1 item", "4,279,355 items".
-pub(crate) fn items(n: u64) -> String {
-    if n == 1 {
-        "1 item".into()
-    } else {
-        format!("{} items", thousands(n))
-    }
-}
+pub(crate) use crate::words::{items, kept_size};
 
 pub(crate) fn thousands(n: u64) -> String {
     let digits = n.to_string();
@@ -110,7 +103,7 @@ pub(crate) fn header_start(app: &App) -> Vec<Element<'_, Message>> {
     if app.walk.is_some() && app.window_w >= HOME_BUTTON {
         v.push(tip(
             header_icon("go-home-symbolic").on_press(Message::ShowStart),
-            "Choose another folder",
+            fl!("choose-another-folder"),
         ));
     }
     v
@@ -120,7 +113,7 @@ fn search_box(app: &App, form: search::Form) -> Element<'_, Message> {
     search::field(
         form,
         app.search_id.clone(),
-        "Search files".into(),
+        fl!("search-files"),
         app.query.as_str(),
         Message::Search,
         Message::CloseSearch,
@@ -140,21 +133,18 @@ pub(crate) fn header_end(app: &App) -> Vec<Element<'_, Message>> {
         app.search_form(),
         Some(search::Form::Button | search::Form::Line)
     ) {
-        v.push(search::magnifier(
-            "Search (Ctrl+F)".into(),
-            Message::OpenSearch,
-        ));
+        v.push(search::magnifier(fl!("search-tip"), Message::OpenSearch));
     }
     if app.walk.is_some() {
         v.push(if app.scanning() {
             tip(
                 header_icon("process-stop-symbolic").on_press(Message::StopScan),
-                "Stop the scan",
+                fl!("stop-scan-tip"),
             )
         } else {
             tip(
                 header_icon("view-refresh-symbolic").on_press(Message::Rescan),
-                "Scan again",
+                fl!("scan-again"),
             )
         });
     }
@@ -163,9 +153,14 @@ pub(crate) fn header_end(app: &App) -> Vec<Element<'_, Message>> {
 
 pub(crate) fn tip<'a>(
     content: impl Into<Element<'a, Message>>,
-    label: &'a str,
+    label: impl Into<std::borrow::Cow<'a, str>>,
 ) -> Element<'a, Message> {
-    tooltip(content, text::caption(label), tooltip::Position::Bottom).into()
+    tooltip(
+        content,
+        text::caption(label.into()),
+        tooltip::Position::Bottom,
+    )
+    .into()
 }
 
 // ---- pages
@@ -365,15 +360,6 @@ pub(crate) fn local(secs: u64, format: &str) -> Option<String> {
             .strftime(format)
             .to_string()
     })
-}
-
-/// A folder under the snapshot cutoff is stored as 0.
-pub(crate) fn kept_size(size: u64) -> String {
-    if size == 0 {
-        format!("under {}", format_size(scanner::history::MIN_FOLDER_BYTES))
-    } else {
-        format_size(size)
-    }
 }
 
 #[cfg(test)]

@@ -4,6 +4,7 @@
 use crate::app::Page;
 use crate::browse::Mode;
 use crate::prefs::{SavedFilter, SavedFilters};
+use crate::words;
 use scanner::{
     AgeBand, Category, Change, CleanupCommand, CleanupDirs, CleanupKind, FileFilter, NodeId,
     SizeMode, Snapshot, Tree, TypeShare, Walk, ROOT,
@@ -16,7 +17,7 @@ use std::sync::Arc;
 pub const LIMIT: usize = 300;
 /// Old files: unchanged for a year and at least this big.
 pub const OLD_MIN_SIZE: u64 = 10_000_000;
-const YEAR: u64 = 365 * 86_400;
+pub const YEAR: u64 = 365 * 86_400;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FileRow {
@@ -28,16 +29,21 @@ pub struct FileRow {
     pub mtime: u64,
     pub reason: &'static str,
     /// What to say of a file with several names.
-    pub links: Option<&'static str>,
+    pub links: Option<LinkNote>,
 }
 
 /// What a list says of an item whose file has other names.
-pub fn link_note(tree: &Tree, id: NodeId) -> Option<&'static str> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkNote {
+    CountedElsewhere,
+    Shared,
+}
+
+pub fn link_note(tree: &Tree, id: NodeId) -> Option<LinkNote> {
     if tree.counted_elsewhere(id) {
-        Some("Same file as another one, counted there")
+        Some(LinkNote::CountedElsewhere)
     } else {
-        tree.is_shared(id)
-            .then_some("Same file is in another place too")
+        tree.is_shared(id).then_some(LinkNote::Shared)
     }
 }
 
@@ -50,7 +56,6 @@ pub struct Group {
 
 /// Old-file age bands start at these ages (seconds): 1, 2, 3 and 5 years.
 pub const AGE_EDGES: [u64; 4] = [YEAR, 2 * YEAR, 3 * YEAR, 5 * YEAR];
-pub const AGE_LABELS: [&str; 4] = ["1–2 years", "2–3 years", "3–5 years", "5+ years"];
 
 /// What a chart bar stands for. Cleanup bars pick a kind of removable item;
 /// the others set one part of a page's [`ListFilter`].
@@ -58,51 +63,40 @@ pub const AGE_LABELS: [&str; 4] = ["1–2 years", "2–3 years", "3–5 years", 
 pub enum Filter {
     Kind(CleanupKind),
     Type(Category),
-    /// Index into [`AGE_LABELS`].
+    /// Index into [`AGE_EDGES`].
     Age(usize),
 }
 
 impl Filter {
     pub fn label(self) -> String {
         match self {
-            Filter::Kind(k) => title(k).into(),
-            Filter::Type(c) => c.label().into(),
-            Filter::Age(i) => AGE_LABELS[i].into(),
+            Filter::Kind(k) => title(k),
+            Filter::Type(c) => words::category(c),
+            Filter::Age(i) => words::age(i),
         }
     }
 }
 
 /// Smallest sizes the filter bar offers; 0 is "Any".
-pub const MIN_SIZES: [(u64, &str); 5] = [
-    (0, "Any size"),
-    (1_000_000, "1 MB"),
-    (10_000_000, "10 MB"),
-    (100_000_000, "100 MB"),
-    (1_000_000_000, "1 GB"),
-];
+pub const MIN_SIZES: [u64; 5] = [0, 1_000_000, 10_000_000, 100_000_000, 1_000_000_000];
 
 /// A saved smallest size in binary units, as the choice that replaced it.
 fn offered(saved: u64) -> u64 {
     const BINARY: [u64; 4] = [1 << 20, 10 << 20, 100 << 20, 1 << 30];
     let at = BINARY.iter().position(|&b| b == saved);
-    at.map_or(saved, |i| MIN_SIZES[i + 1].0)
+    at.map_or(saved, |i| MIN_SIZES[i + 1])
 }
 
 /// Smallest sizes the Old page offers: "Any" names its 10 MB floor and
 /// smaller choices are left out.
-pub static OLD_SIZES: std::sync::LazyLock<Vec<(u64, &'static str)>> =
-    std::sync::LazyLock::new(|| {
-        std::iter::once((0, "10 MB and up"))
-            .chain(MIN_SIZES.iter().copied().filter(|&(n, _)| n > OLD_MIN_SIZE))
-            .collect()
-    });
+pub static OLD_SIZES: std::sync::LazyLock<Vec<u64>> = std::sync::LazyLock::new(|| {
+    std::iter::once(0)
+        .chain(MIN_SIZES.into_iter().filter(|&n| n > OLD_MIN_SIZE))
+        .collect()
+});
 
 /// "Changed" choices of the Largest and search pages.
-pub const CHANGED: [(AgeSel, &str); 3] = [
-    (AgeSel::Any, "Any time"),
-    (AgeSel::Over(YEAR), "Over 1 year ago"),
-    (AgeSel::Over(3 * YEAR), "Over 3 years ago"),
-];
+pub const CHANGED: [AgeSel; 3] = [AgeSel::Any, AgeSel::Over(YEAR), AgeSel::Over(3 * YEAR)];
 
 /// How long ago a file last changed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -111,7 +105,7 @@ pub enum AgeSel {
     Any,
     /// More than this many seconds.
     Over(u64),
-    /// One of [`AGE_LABELS`].
+    /// One of the bands of [`AGE_EDGES`].
     Band(usize),
 }
 
@@ -134,15 +128,15 @@ impl ListFilter {
     pub fn restore(page: Page, saved: &SavedFilter) -> ListFilter {
         let min_size = offered(saved.min_size);
         let size_ok = if page == Page::Old {
-            OLD_SIZES.iter().any(|&(n, _)| n == min_size)
+            OLD_SIZES.contains(&min_size)
         } else {
-            MIN_SIZES.iter().any(|&(n, _)| n == min_size)
+            MIN_SIZES.contains(&min_size)
         };
         let age_ok = match (page, saved.age) {
             (_, AgeSel::Any) => true,
-            (Page::Old, AgeSel::Band(i)) => i < AGE_LABELS.len(),
+            (Page::Old, AgeSel::Band(i)) => i < AGE_EDGES.len(),
             (Page::Old, _) => false,
-            (_, a) => CHANGED.iter().any(|&(c, _)| c == a),
+            (_, a) => CHANGED.contains(&a),
         };
         ListFilter {
             category: saved
@@ -311,7 +305,7 @@ pub struct Lists {
     pub built_at: u64,
     /// Every live file in the scan by category, biggest first.
     pub types: Vec<TypeShare>,
-    /// Old files per age band, as [`AGE_LABELS`].
+    /// Old files per age band, as [`AGE_EDGES`].
     pub ages: Vec<AgeBand>,
     pub largest: Vec<FileRow>,
     pub old: Vec<FileRow>,
@@ -339,35 +333,29 @@ pub fn merge(current: Option<Lists>, mut built: Lists, newer: [bool; 2]) -> (Lis
     (built, redo)
 }
 
-pub fn title(kind: CleanupKind) -> &'static str {
+pub fn title(kind: CleanupKind) -> String {
     match kind {
-        CleanupKind::Trash => "Trash",
-        CleanupKind::PackageCache => "Downloaded packages",
-        CleanupKind::AppCache => "Temporary files of apps",
-        CleanupKind::OldDownloads => "Old downloads",
-        CleanupKind::Build => "Build folders",
-        CleanupKind::EditorCache => "Temporary files of editors and browsers",
-        CleanupKind::FlatpakLeftover => "Data of removed apps",
-        CleanupKind::SystemCache => "Temporary system files",
+        CleanupKind::Trash => fl!("kind-trash"),
+        CleanupKind::PackageCache => fl!("kind-packages"),
+        CleanupKind::AppCache => fl!("kind-app-cache"),
+        CleanupKind::OldDownloads => fl!("kind-old-downloads"),
+        CleanupKind::Build => fl!("kind-build"),
+        CleanupKind::EditorCache => fl!("kind-editor-cache"),
+        CleanupKind::FlatpakLeftover => fl!("kind-flatpak"),
+        CleanupKind::SystemCache => fl!("kind-system-cache"),
     }
 }
 
-pub fn about(kind: CleanupKind) -> &'static str {
+pub fn about(kind: CleanupKind) -> String {
     match kind {
-        CleanupKind::Trash => "Deleted items you can still put back.",
-        CleanupKind::PackageCache => "Downloaded packages that are fetched again when needed.",
-        CleanupKind::AppCache => "Data apps keep to start faster. They rebuild it.",
-        CleanupKind::OldDownloads => "Downloads not changed for 90 days. Check before deleting.",
-        CleanupKind::Build => {
-            "Files that programming tools made. They make them again when needed."
-        }
-        CleanupKind::EditorCache => {
-            "Temporary files of editors, browsers and chat apps. Settings and profiles stay."
-        }
-        CleanupKind::FlatpakLeftover => "Data of Flatpak apps that are no longer installed.",
-        CleanupKind::SystemCache => {
-            "Package downloads, crash dumps and old temporary files. Needs administrator rights."
-        }
+        CleanupKind::Trash => fl!("kind-trash-about"),
+        CleanupKind::PackageCache => fl!("kind-packages-about"),
+        CleanupKind::AppCache => fl!("kind-app-cache-about"),
+        CleanupKind::OldDownloads => fl!("kind-old-downloads-about"),
+        CleanupKind::Build => fl!("kind-build-about"),
+        CleanupKind::EditorCache => fl!("kind-editor-cache-about"),
+        CleanupKind::FlatpakLeftover => fl!("kind-flatpak-about"),
+        CleanupKind::SystemCache => fl!("kind-system-cache-about"),
     }
 }
 
@@ -465,10 +453,10 @@ pub fn grew(tree: &Tree, dir: &Path, now: u64) -> Grew {
     let old = Snapshot::load_all(dir, tree.root_path())
         .into_iter()
         .find(|s| s.mode == mode && s.time < now);
-    let error = new
-        .save(dir)
-        .err()
-        .map(|e| format!("This scan was not kept for next time: {e}"));
+    let error = new.save(dir).err().map(|e| {
+        let error = words::said(&e.to_string());
+        fl!("scan-not-kept", error = error)
+    });
     Grew {
         since: old.as_ref().map(|s| s.time),
         // The changes come largest first, so the limit cuts nothing this keeps.

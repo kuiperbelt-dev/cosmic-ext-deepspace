@@ -39,9 +39,7 @@ pub async fn show(path: PathBuf) -> Result<(), String> {
         Ok(Err(_)) => cosmic_ext_log::debug!("preview-fallback", "preview service failed"),
         Err(_) => cosmic_ext_log::debug!("preview-fallback", "preview service: no answer"),
     }
-    start_program(&path).map_err(|_| {
-        "Previews need the Previewer app (cosmic-ext-previewer), which isn't installed".into()
-    })
+    start_program(&path).map_err(|_| fl!("no-previewer"))
 }
 
 async fn call_service(uri: &str) -> zbus::Result<()> {

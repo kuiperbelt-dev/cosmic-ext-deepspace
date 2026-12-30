@@ -146,16 +146,23 @@ impl Remaining {
     }
 }
 
-/// "About 20 s left", "About 2 min left". Seconds round up to 5, minutes up
-/// to whole minutes.
-pub fn left_text(left: Duration) -> String {
+/// How much is left, rounded to what is said: seconds up to 5, minutes and
+/// hours up to whole ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimeLeft {
+    Seconds(u64),
+    Minutes(u64),
+    Hours(u64),
+}
+
+pub fn time_left(left: Duration) -> TimeLeft {
     let secs = left.as_secs_f64().ceil() as u64;
     let five = secs.div_ceil(5).max(1) * 5;
     if five < 60 {
-        format!("About {five} s left")
+        TimeLeft::Seconds(five)
     } else if secs < 3600 {
-        format!("About {} min left", secs.div_ceil(60))
+        TimeLeft::Minutes(secs.div_ceil(60))
     } else {
-        format!("About {} h left", secs.div_ceil(3600))
+        TimeLeft::Hours(secs.div_ceil(3600))
     }
 }

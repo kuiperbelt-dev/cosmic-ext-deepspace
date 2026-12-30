@@ -6,6 +6,7 @@
 //! entered, and a folder on another device is never entered.
 
 use crate::event::NodeKind;
+use crate::why;
 use std::ffi::{CStr, CString, OsStr};
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
@@ -51,7 +52,7 @@ impl Expect {
         let size = u64::try_from(st.st_size).unwrap_or(0);
         let counted_elsewhere = seen.size == 0 && st.st_nlink > 1;
         if mtime_of(st) != seen.mtime || (size != seen.size && !counted_elsewhere) {
-            return Err(io::Error::other("it changed since the scan; scan again"));
+            return Err(io::Error::other(why::CHANGED_SINCE_SCAN));
         }
         Ok(())
     }
@@ -170,7 +171,7 @@ pub(crate) fn kept_by_sticky(parent: &Path, name: &OsStr) -> bool {
 /// Why something could not be removed.
 fn reason(e: &io::Error) -> String {
     match is_denied(e) {
-        true => "you can't change this folder".into(),
+        true => why::CANNOT_CHANGE_FOLDER.into(),
         false => plain(e),
     }
 }
@@ -314,10 +315,8 @@ fn files_refusal(trash: RawFd, dev: u64) -> Option<&'static str> {
     let name = CString::new(TRASH_PARTS[FILES]).expect("no NUL");
     let id = identity(&stat_at(trash, &name).ok()?);
     match id.kind {
-        NodeKind::Symlink => Some("its files folder is a link, so nothing was deleted"),
-        NodeKind::Dir if id.dev != dev => {
-            Some("its files folder is on another disk, so nothing was deleted")
-        }
+        NodeKind::Symlink => Some(why::FILES_IS_LINK),
+        NodeKind::Dir if id.dev != dev => Some(why::FILES_ELSEWHERE),
         _ => None,
     }
 }
@@ -337,7 +336,7 @@ pub(crate) fn read_trash(
     name: &OsStr,
     expect: Identity,
 ) -> Result<TrashContent, &'static str> {
-    const UNREAD: &str = "it can't be read, so nothing was deleted";
+    const UNREAD: &str = why::TRASH_UNREADABLE;
     let trash = open_trash(parent, name, expect).map_err(|_| UNREAD)?;
     if let Some(why) = files_refusal(trash.as_raw_fd(), expect.dev) {
         return Err(why);
@@ -416,7 +415,7 @@ fn to_delete(
                 let now = newest_at(dir.as_raw_fd(), &name, dev, 0).ok();
                 if h.newest.is_some() && now.map(Newest::any) != h.newest {
                     let shown = OsStr::from_bytes(&h.name);
-                    let why = "it changed after you were asked, so it was kept";
+                    let why = why::CHANGED_AFTER_ASKED;
                     failures.denied = false;
                     failures.count += 1;
                     failures
@@ -471,7 +470,7 @@ fn newest_at(parent: RawFd, name: &CStr, dev: u64, depth: usize) -> io::Result<N
     newest.folders = mtime_of(&st);
     if id.dev == dev {
         if depth >= MAX_DEPTH {
-            return Err(io::Error::other("folders are nested too deeply"));
+            return Err(io::Error::other(why::TOO_DEEP));
         }
         let dir = open_dir(parent, name)?;
         for child in list(&dir)? {
@@ -538,9 +537,7 @@ pub(crate) fn empty_trash(
         let r = stat_at(trash.as_raw_fd(), &cpart).and_then(|st| {
             let id = identity(&st);
             if id.kind != NodeKind::Dir || id.dev != expect.dev {
-                return Err(io::Error::other(
-                    "it is not a folder on this disk, so it was left alone",
-                ));
+                return Err(io::Error::other(why::PART_NOT_A_FOLDER));
             }
             let dir = open_dir(trash.as_raw_fd(), &cpart)?;
             let trash = trash.as_raw_fd();
@@ -626,8 +623,8 @@ impl<'a> Failures<'a> {
             (false, Some(failed)) => failed,
             (true, failed) => {
                 let stopped = match self.partly {
-                    true => "Stopped",
-                    false => "Stopped before anything in it was deleted",
+                    true => why::STOPPED,
+                    false => why::STOPPED_UNTOUCHED,
                 };
                 match failed {
                     Some(failed) => format!("{stopped}. {failed}"),
@@ -647,7 +644,7 @@ impl<'a> Failures<'a> {
 }
 
 fn changed() -> io::Error {
-    io::Error::other("it changed since it was chosen")
+    io::Error::other(why::CHANGED_SINCE_CHOSEN)
 }
 
 fn remove_entry(
@@ -689,10 +686,10 @@ fn remove_entry(
         return Ok(());
     }
     if id.dev != dev {
-        return Err(io::Error::other("it is on another disk"));
+        return Err(io::Error::other(why::OTHER_DISK));
     }
     if depth >= MAX_DEPTH {
-        return Err(io::Error::other("folders are nested too deeply"));
+        return Err(io::Error::other(why::TOO_DEEP));
     }
     #[cfg(test)]
     tests::before_open(name);

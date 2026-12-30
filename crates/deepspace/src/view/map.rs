@@ -1,4 +1,5 @@
 use super::*;
+use crate::words;
 
 // ---- browse page
 
@@ -52,7 +53,11 @@ pub(crate) fn browse(app: &App) -> Element<'_, Message> {
                             column::with_capacity(2)
                                 .spacing(sp.space_xxxs)
                                 .push(scan_bar(&app.bar))
-                                .push(text::caption(format!("Scanning… {}", items(p.entries)))),
+                                .push(text::caption(fl!(
+                                    "scanning-items",
+                                    count = p.entries,
+                                    shown = thousands(p.entries)
+                                ))),
                         )
                         .into(),
                     None => found,
@@ -77,7 +82,7 @@ pub(crate) fn browse(app: &App) -> Element<'_, Message> {
 pub(crate) fn sidebar(app: &App, over: bool) -> Element<'_, Message> {
     let sp = theme::spacing();
     let sizes = app.lists.as_ref();
-    let nav = |icon_name, label: &str, page, size: Option<u64>| -> Element<'_, Message> {
+    let nav = |icon_name, label: String, page, size: Option<u64>| -> Element<'_, Message> {
         let mut r = sidebar::row(label, Message::Page(page))
             .icon(icon_name)
             .open(app.page == page);
@@ -91,32 +96,37 @@ pub(crate) fn sidebar(app: &App, over: bool) -> Element<'_, Message> {
         .filter(|&s: &u64| s > 0);
     let dupe_waste = (app.dupes.is_done() && app.dupes.wasted > 0).then_some(app.dupes.wasted);
     let mut pages = vec![
-        nav("folder-symbolic", "Overview", Page::Map, None),
-        nav("edit-clear-all-symbolic", "Cleanup", Page::Cleanup, cleanup),
+        nav("folder-symbolic", fl!("page-overview"), Page::Map, None),
+        nav(
+            "edit-clear-all-symbolic",
+            fl!("page-cleanup"),
+            Page::Cleanup,
+            cleanup,
+        ),
         nav(
             "view-sort-descending-symbolic",
-            "Largest files",
+            fl!("page-largest"),
             Page::Largest,
             None,
         ),
         nav(
             "document-open-recent-symbolic",
-            "Old files",
+            fl!("page-old"),
             Page::Old,
             None,
         ),
         nav(
             "edit-copy-symbolic",
-            "Duplicates",
+            fl!("page-duplicates"),
             Page::Duplicates,
             dupe_waste,
         ),
-        nav("go-up-symbolic", "What grew", Page::Grew, None),
+        nav("go-up-symbolic", fl!("page-grew"), Page::Grew, None),
     ];
     if !app.query.is_empty() {
         pages.push(nav(
             "system-search-symbolic",
-            "Search results",
+            fl!("page-search"),
             Page::Search,
             None,
         ));
@@ -128,12 +138,12 @@ pub(crate) fn sidebar(app: &App, over: bool) -> Element<'_, Message> {
         container(
             column::with_capacity(3)
                 .spacing(sp.space_xxs)
-                .push(one_line(text::caption_heading(d.name.as_str())))
+                .push(one_line(text::caption_heading(words::disk_name(d))))
                 .push(share_bar(share, disk_color(share)))
-                .push(text::caption(format!(
-                    "{} free of {}",
-                    format_size(d.free),
-                    format_size(d.total)
+                .push(text::caption(fl!(
+                    "disk-free-of",
+                    free = format_size(d.free),
+                    total = format_size(d.total)
                 ))),
         )
         .padding(sp.space_xs)
@@ -192,9 +202,9 @@ pub(crate) fn crumbs(app: &App, room: f32) -> Element<'_, Message> {
         (all.len() > 1).then_some(Message::Up)
     });
     let hint = if above.is_some() {
-        "Scan the folder above"
+        fl!("up-scan")
     } else {
-        "Up one folder (Backspace)"
+        fl!("up-folder")
     };
     let mut r = row::with_capacity(2 * shown.len() + 3)
         .align_y(Alignment::Center)
@@ -222,8 +232,8 @@ pub(crate) fn chart(app: &App) -> Element<'_, Message> {
     let empty = app.browse.segments.is_empty() && app.zoom_now() == Zoom::NONE;
     if empty && !app.scanning() {
         return match app.browse.folder.as_ref().is_some_and(|f| f.unreadable) {
-            true => nothing("changes-prevent-symbolic", "You can't open this folder"),
-            false => nothing("folder-symbolic", "This folder is empty"),
+            true => nothing("changes-prevent-symbolic", fl!("cant-open-folder")),
+            false => nothing("folder-symbolic", fl!("folder-empty")),
         };
     }
     match app.chart_kind {
@@ -266,8 +276,12 @@ pub(crate) fn chart_switch(app: &App) -> Element<'_, Message> {
     };
     row::with_capacity(2)
         .spacing(sp.space_xxxs)
-        .push(one(ChartKind::Sunburst, "media-optical-symbolic", "Rings"))
-        .push(one(ChartKind::Treemap, "view-grid-symbolic", "Blocks"))
+        .push(one(
+            ChartKind::Sunburst,
+            "media-optical-symbolic",
+            fl!("rings"),
+        ))
+        .push(one(ChartKind::Treemap, "view-grid-symbolic", fl!("blocks")))
         .into()
 }
 
@@ -285,8 +299,8 @@ pub(crate) fn unseen(app: &App) -> Option<Element<'_, Message>> {
                     .spacing(sp.space_xs)
                     .align_y(Alignment::Center)
                     .push(icon::from_name("dialog-warning-symbolic").size(16))
-                    .push(text::body("Stopped, sizes are incomplete").width(Length::Fill))
-                    .push(button::standard("Scan again").on_press(Message::Rescan)),
+                    .push(text::body(fl!("stopped-incomplete")).width(Length::Fill))
+                    .push(button::standard(fl!("scan-again")).on_press(Message::Rescan)),
             )
             .padding([sp.space_xxs, sp.space_xs])
             .class(theme::Container::Card)
@@ -304,15 +318,13 @@ pub(crate) fn unseen(app: &App) -> Option<Element<'_, Message>> {
         .find(|e| e.0 == chart::Extra::Hidden)
         .map(|e| e.1);
     let says = match (hidden, unread, app.as_admin) {
-        (Some(h), _, true) => format!(
-            "{} more is used by the system itself, by snapshots or by files that are still open.",
-            format_size(h)
-        ),
-        (Some(h), _, false) => format!("{} in use that this scan can't see.", format_size(h)),
+        (Some(h), _, true) => fl!("used-by-system", size = format_size(h)),
+        (Some(h), _, false) => fl!("unseen-in-use", size = format_size(h)),
         (None, 0, _) => return None,
-        (None, n, _) => format!(
-            "{} couldn't be read.",
-            items(n as u64).replace("item", "folder")
+        (None, n, _) => fl!(
+            "folders-unread",
+            count = (n as u64),
+            shown = thousands(n as u64)
         ),
     };
     let mut line = row::with_capacity(3)
@@ -328,9 +340,9 @@ pub(crate) fn unseen(app: &App) -> Option<Element<'_, Message>> {
         });
     if !app.as_admin {
         line = line.push(if app.admin_scan {
-            button::standard("Scanning…")
+            button::standard(fl!("scanning"))
         } else {
-            button::standard("Scan as administrator").on_press(Message::ScanAsAdmin)
+            button::standard(fl!("scan-as-admin")).on_press(Message::ScanAsAdmin)
         });
     }
     let body: Element<'_, Message> = if app.admin_scan {
@@ -383,10 +395,11 @@ pub(crate) fn panel(
             container(
                 row::with_capacity(2)
                     .push(
-                        text::caption(
-                            format!("{} more", items(b.rest_count as u64))
-                                .replace(" items more", " smaller items"),
-                        )
+                        text::caption(fl!(
+                            "rest-more",
+                            count = (b.rest_count as u64),
+                            shown = thousands(b.rest_count as u64)
+                        ))
                         .width(Length::Fill),
                     )
                     .push(text::caption(format_size(b.rest_size))),
@@ -428,7 +441,7 @@ fn scanned(at: u64) -> String {
     let now = jiff::Timestamp::now().as_second().max(0) as u64;
     let today = date(at) == date(now);
     let when = local(at, if today { "%H:%M" } else { "%Y-%m-%d %H:%M" });
-    when.map_or_else(String::new, |w| format!("Scanned at {w}"))
+    when.map_or_else(String::new, |w| fl!("scanned-at", time = w))
 }
 
 pub(crate) fn status(app: &App) -> Element<'_, Message> {
@@ -442,7 +455,11 @@ pub(crate) fn status(app: &App) -> Element<'_, Message> {
             text::caption(if p.done {
                 scanned(app.scanned_at)
             } else {
-                format!("Scanning… {}", items(p.entries))
+                fl!(
+                    "scanning-items",
+                    count = p.entries,
+                    shown = thousands(p.entries)
+                )
             })
             .width(Length::Fill),
         );
@@ -453,8 +470,9 @@ pub(crate) fn status(app: &App) -> Element<'_, Message> {
         r = r.push(widget::space::horizontal().width(Length::Fill));
     }
     // Size on disk is the usual one; only the other is worth saying.
-    let r =
-        r.push_maybe((app.browse.mode == Mode::Content).then(|| text::caption("Content sizes")));
+    let r = r.push_maybe(
+        (app.browse.mode == Mode::Content).then(|| text::caption(fl!("content-sizes"))),
+    );
     match bar {
         Some(bar) => column::with_capacity(2)
             .spacing(sp.space_xxs)
@@ -468,16 +486,16 @@ pub(crate) fn status(app: &App) -> Element<'_, Message> {
 pub(crate) fn details<'a>(app: &'a App, d: &'a Details) -> Element<'a, Message> {
     let sp = theme::spacing();
     let size = match d.other_disk {
-        true => "Other disk".into(),
+        true => fl!("other-disk"),
         false => format_size(d.size),
     };
     let mut facts = match d.kind {
         NodeKind::Dir => items(d.entries),
-        NodeKind::File => "File".into(),
-        NodeKind::Symlink => "Link".into(),
+        NodeKind::File => fl!("kind-file"),
+        NodeKind::Symlink => fl!("kind-link"),
     };
     if let Some(date) = date(d.mtime) {
-        facts.push_str(&format!(" · changed {date}"));
+        facts = fl!("facts-changed", what = facts, date = date);
     }
     let shown = app.thumb.as_ref().filter(|t| t.0 == d.path);
     let mut col = column::with_capacity(6).spacing(sp.space_xxs);
@@ -512,12 +530,10 @@ pub(crate) fn details<'a>(app: &'a App, d: &'a Details) -> Element<'a, Message> 
         .push(one_line(text::caption(d.path.to_string_lossy())))
         .push_maybe((!d.other_disk).then(|| text::caption(facts)));
     if d.unreadable {
-        col = col.push(text::caption(
-            "Some of this folder can't be read, so it may be larger",
-        ));
+        col = col.push(text::caption(fl!("partly-unreadable")));
     }
     if crate::browse::app_data(&d.path, &app.home) {
-        col = col.push(text::caption(crate::browse::APP_DATA));
+        col = col.push(text::caption(fl!("app-data")));
     }
     let actions = actions(app, d);
     container(col.push(actions))
@@ -533,15 +549,14 @@ pub(crate) fn compact_details<'a>(app: &'a App, d: &'a Details) -> Element<'a, M
         .align_y(Alignment::Center)
         .push(one_line(text::heading(d.name.as_str())).width(Length::Fill))
         .push(text::title4(match d.other_disk {
-            true => "Other disk".into(),
+            true => fl!("other-disk"),
             false => format_size(d.size),
         }));
     column::with_capacity(3)
         .spacing(sp.space_xxxs)
         .push(head)
         .push_maybe(
-            crate::browse::app_data(&d.path, &app.home)
-                .then(|| text::caption(crate::browse::APP_DATA)),
+            crate::browse::app_data(&d.path, &app.home).then(|| text::caption(fl!("app-data"))),
         )
         .push(actions(app, d))
         .into()
@@ -550,7 +565,7 @@ pub(crate) fn compact_details<'a>(app: &'a App, d: &'a Details) -> Element<'a, M
 /// The buttons that act on one item.
 fn actions<'a>(app: &'a App, d: &'a Details) -> Element<'a, Message> {
     let sp = theme::spacing();
-    let act = |name: &'static str, label: &'static str, m: Message| {
+    let act = |name: &'static str, label: String, m: Message| {
         tip(button::icon(icon::from_name(name)).on_press(m), label)
     };
     let mut actions = row::with_capacity(6).spacing(sp.space_xxxs);
@@ -558,30 +573,30 @@ fn actions<'a>(app: &'a App, d: &'a Details) -> Element<'a, Message> {
         actions = actions
             .push(act(
                 "document-viewer-symbolic",
-                "Preview (Space)",
+                fl!("preview-tip"),
                 Message::Preview,
             ))
             .push(act(
                 "document-open-symbolic",
-                "Open",
+                fl!("open"),
                 Message::OpenFile(d.path.clone()),
             ));
     } else {
         actions = actions.push(act(
             "utilities-terminal-symbolic",
-            "Open a terminal here",
+            fl!("open-terminal"),
             Message::Terminal(d.path.clone()),
         ));
     }
     actions = actions
         .push(act(
             "folder-open-symbolic",
-            "Show in Files",
+            fl!("show-in-files"),
             Message::Reveal(d.path.clone()),
         ))
         .push(act(
             "edit-copy-symbolic",
-            "Copy the path",
+            fl!("copy-path"),
             Message::CopyPath(d.path.clone()),
         ));
     if d.id != ROOT && !d.other_disk {
@@ -594,12 +609,12 @@ pub(crate) fn mark_button(app: &App, id: scanner::NodeId) -> Element<'_, Message
     if app.marks.has(id) {
         tip(
             button::icon(icon::from_name("list-remove-symbolic")).on_press(Message::Unmark(id)),
-            "Deselect",
+            fl!("deselect"),
         )
     } else {
         tip(
             button::icon(icon::from_name("edit-delete-symbolic")).on_press(Message::Mark(id)),
-            "Select for deleting (Delete)",
+            fl!("select-for-deleting-tip"),
         )
     }
 }
@@ -619,7 +634,7 @@ pub(crate) fn list_row<'a>(app: &'a App, r: &'a Row) -> Element<'a, Message> {
     let marked = app.marks.has(r.id);
     let name = one_line(text::body(r.name.as_str())).width(Length::Fill);
     let size = match r.other_disk {
-        true => text::body("Other disk").class(theme::Text::Custom(dimmed)),
+        true => text::body(fl!("other-disk")).class(theme::Text::Custom(dimmed)),
         false => text::body(format_size(r.size)),
     };
     let mut line = row::with_capacity(5)
@@ -645,7 +660,7 @@ pub(crate) fn list_row<'a>(app: &'a App, r: &'a Row) -> Element<'a, Message> {
     let body = column::with_capacity(3)
         .spacing(sp.space_xxxs)
         .push(line)
-        .push_maybe(r.links.map(text::caption))
+        .push_maybe(r.links.map(|n| text::caption(words::link_note(n))))
         .push_maybe((!r.other_disk).then(|| share_bar(r.share, r.color)));
     let cell = button::custom(body)
         .padding([sp.space_xxs, sp.space_xs])

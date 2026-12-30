@@ -8,6 +8,7 @@ use crate::estimate::Expected;
 use crate::event::NodeKind;
 use crate::fs_filter::{is_pseudo_fs, MountTable};
 use crate::tree::{Entry, Listing, NodeId, Tree, ROOT};
+use crate::why;
 use std::collections::HashSet;
 use std::io;
 use std::os::unix::fs::MetadataExt;
@@ -102,10 +103,7 @@ impl Walk {
         if md.is_dir() && mounts.fstype_at(&root).is_some_and(is_pseudo_fs) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!(
-                    "{} is made by the system while it runs and takes no space",
-                    root.display()
-                ),
+                format!("{} {}", root.display(), why::MADE_WHILE_RUNNING),
             ));
         }
         let entry = entry_of(&md);

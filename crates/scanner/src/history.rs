@@ -7,6 +7,7 @@
 use crate::event::NodeKind;
 use crate::size::SizeMode;
 use crate::tree::{Tree, ROOT};
+use crate::why;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -135,7 +136,7 @@ impl Snapshot {
     }
 
     fn to_stored(&self) -> io::Result<Stored> {
-        let bad = || io::Error::new(io::ErrorKind::InvalidInput, "path is not valid UTF-8");
+        let bad = || io::Error::new(io::ErrorKind::InvalidInput, why::PATH_NOT_UTF8);
         Ok(Stored {
             magic: MAGIC.into(),
             version: VERSION,

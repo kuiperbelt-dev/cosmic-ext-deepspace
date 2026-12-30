@@ -39,24 +39,6 @@ impl Category {
         Category::VersionControl,
         Category::Other,
     ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Category::Video => "Video",
-            Category::Audio => "Audio",
-            Category::Images => "Images",
-            Category::Documents => "Documents",
-            Category::Archives => "Archives",
-            Category::DiskImages => "Disk images",
-            Category::Packages => "Packages",
-            Category::Code => "Code",
-            Category::Models => "AI models",
-            Category::Print3d => "3D and print",
-            Category::BuildOutput => "Build output",
-            Category::VersionControl => "Version control",
-            Category::Other => "Other",
-        }
-    }
 }
 
 /// The category of a file name. Case is ignored; a name with no extension,

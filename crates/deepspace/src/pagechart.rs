@@ -3,8 +3,9 @@
 
 use crate::app::Message;
 use crate::color::{self, Rgb};
-use crate::lists::{self, Filter, Lists, AGE_LABELS};
+use crate::lists::{self, Filter, Lists};
 use crate::sunburst::{fit, text_width};
+use crate::words;
 use cosmic::iced::alignment::Vertical;
 use cosmic::iced::core::text::{Alignment, Shaping};
 use cosmic::iced::widget::canvas::{self, Frame, Geometry, Path, Stroke, Text};
@@ -434,13 +435,13 @@ pub fn cleanup(lists: &Lists, filter: Option<Filter>) -> PageChart {
         .map(|g| {
             let f = Filter::Kind(g.kind);
             Bar {
-                label: lists::title(g.kind).into(),
+                label: lists::title(g.kind),
                 value: format_size(g.size),
                 detail: format!(
                     "{} · {} · {}",
                     lists::title(g.kind),
                     format_size(g.size),
-                    count(g.rows.len() as u64, "item")
+                    words::items(g.rows.len() as u64)
                 ),
                 color: color::cleanup_kind(g.kind),
                 amount: g.size as f64,
@@ -452,7 +453,7 @@ pub fn cleanup(lists: &Lists, filter: Option<Filter>) -> PageChart {
     PageChart {
         bars,
         style: Style::Rows,
-        hint: "Press a bar to show only that kind".into(),
+        hint: fl!("chart-cleanup-hint"),
     }
 }
 
@@ -470,13 +471,13 @@ pub fn types(lists: &Lists, filter: Option<Filter>) -> PageChart {
                 0.0
             };
             Bar {
-                label: s.category.label().into(),
+                label: words::category(s.category),
                 value: format!("{} · {pct:.0}%", format_size(s.bytes)),
                 detail: format!(
                     "{} · {} · {pct:.1}% · {}",
-                    s.category.label(),
+                    words::category(s.category),
                     format_size(s.bytes),
-                    count(s.files, "file")
+                    words::files(s.files)
                 ),
                 color: color::category(s.category),
                 amount: s.bytes as f64,
@@ -488,7 +489,7 @@ pub fn types(lists: &Lists, filter: Option<Filter>) -> PageChart {
     PageChart {
         bars,
         style: Style::Stacked,
-        hint: "Everything in this scan, by type. Press one to filter the list.".into(),
+        hint: fl!("chart-types-hint"),
     }
 }
 
@@ -502,13 +503,13 @@ pub fn ages(lists: &Lists, filter: Option<Filter>) -> PageChart {
         .map(|(i, a)| {
             let f = Filter::Age(i);
             Bar {
-                label: AGE_LABELS[i].into(),
+                label: words::age(i),
                 value: format_size(a.bytes),
-                detail: format!(
-                    "Untouched {} · {} · {}",
-                    AGE_LABELS[i],
-                    format_size(a.bytes),
-                    count(a.files, "file")
+                detail: fl!(
+                    "chart-untouched",
+                    age = words::age(i),
+                    size = format_size(a.bytes),
+                    files = words::files(a.files)
                 ),
                 color: color::age_band(i, n),
                 amount: a.bytes as f64,
@@ -520,7 +521,7 @@ pub fn ages(lists: &Lists, filter: Option<Filter>) -> PageChart {
     PageChart {
         bars,
         style: Style::Columns,
-        hint: "Files over 10 MB by time since they changed. Press a column to filter.".into(),
+        hint: fl!("chart-ages-hint"),
     }
 }
 
@@ -530,14 +531,6 @@ pub fn signed_size(before: u64, after: u64) -> String {
         "{}{}",
         if after >= before { "+" } else { "−" },
         format_size(after.abs_diff(before))
-    )
-}
-
-fn count(n: u64, noun: &str) -> String {
-    format!(
-        "{} {noun}{}",
-        crate::view::thousands(n),
-        if n == 1 { "" } else { "s" }
     )
 }
 

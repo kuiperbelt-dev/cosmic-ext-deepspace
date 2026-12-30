@@ -41,35 +41,52 @@ pub enum Press {
 
 pub struct Binding {
     pub shortcut: Shortcut,
-    pub group: &'static str,
-    pub label: &'static str,
+    pub group: Group,
+    pub label: fn() -> String,
     /// The keys as the drawer writes them.
-    pub shown: &'static str,
+    pub shown: fn() -> String,
     pub chords: &'static [(Held, Press)],
 }
 
-pub const GROUPS: [&str; 3] = ["Move around", "Selected item", "Window"];
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Group {
+    Move,
+    Item,
+    Window,
+}
+
+impl Group {
+    pub fn title(self) -> String {
+        match self {
+            Group::Move => fl!("keys-move"),
+            Group::Item => fl!("keys-item"),
+            Group::Window => fl!("keys-window"),
+        }
+    }
+}
+
+pub const GROUPS: [Group; 3] = [Group::Move, Group::Item, Group::Window];
 
 pub const KEYS: &[Binding] = &[
     Binding {
         shortcut: Shortcut::Previous,
-        group: GROUPS[0],
-        label: "Previous item",
-        shown: "↑",
+        group: Group::Move,
+        label: || fl!("key-previous"),
+        shown: || "↑".into(),
         chords: &[(Held::Plain, Press::Named(Named::ArrowUp))],
     },
     Binding {
         shortcut: Shortcut::Next,
-        group: GROUPS[0],
-        label: "Next item",
-        shown: "↓",
+        group: Group::Move,
+        label: || fl!("key-next"),
+        shown: || "↓".into(),
         chords: &[(Held::Plain, Press::Named(Named::ArrowDown))],
     },
     Binding {
         shortcut: Shortcut::Open,
-        group: GROUPS[0],
-        label: "Open the folder",
-        shown: "Enter, →",
+        group: Group::Move,
+        label: || fl!("key-open"),
+        shown: || fl!("shown-open"),
         chords: &[
             (Held::Plain, Press::Named(Named::Enter)),
             (Held::Plain, Press::Named(Named::ArrowRight)),
@@ -77,9 +94,9 @@ pub const KEYS: &[Binding] = &[
     },
     Binding {
         shortcut: Shortcut::Up,
-        group: GROUPS[0],
-        label: "Up one folder",
-        shown: "Backspace, ←, Alt+↑",
+        group: Group::Move,
+        label: || fl!("key-up"),
+        shown: || fl!("shown-up"),
         chords: &[
             (Held::Plain, Press::Named(Named::Backspace)),
             (Held::Plain, Press::Named(Named::ArrowLeft)),
@@ -88,58 +105,58 @@ pub const KEYS: &[Binding] = &[
     },
     Binding {
         shortcut: Shortcut::Preview,
-        group: GROUPS[1],
-        label: "Preview",
-        shown: "Space",
+        group: Group::Item,
+        label: || fl!("preview"),
+        shown: || fl!("shown-space"),
         chords: &[(Held::Plain, Press::Char(" "))],
     },
     Binding {
         shortcut: Shortcut::Mark,
-        group: GROUPS[1],
-        label: "Select for deleting, or deselect",
-        shown: "Delete",
+        group: Group::Item,
+        label: || fl!("key-mark"),
+        shown: || fl!("shown-delete"),
         chords: &[(Held::Plain, Press::Named(Named::Delete))],
     },
     Binding {
         shortcut: Shortcut::OpenFolder,
-        group: GROUPS[2],
-        label: "Open a folder",
-        shown: "Ctrl+O",
+        group: Group::Window,
+        label: || fl!("key-open-folder"),
+        shown: || "Ctrl+O".into(),
         chords: &[(Held::Ctrl, Press::Char("o"))],
     },
     Binding {
         shortcut: Shortcut::Search,
-        group: GROUPS[2],
-        label: "Search",
-        shown: "Ctrl+F",
+        group: Group::Window,
+        label: || fl!("search"),
+        shown: || "Ctrl+F".into(),
         chords: &[(Held::Ctrl, Press::Char("f"))],
     },
     Binding {
         shortcut: Shortcut::Undo,
-        group: GROUPS[2],
-        label: "Undo the move to the Trash",
-        shown: "Ctrl+Z",
+        group: Group::Window,
+        label: || fl!("key-undo"),
+        shown: || "Ctrl+Z".into(),
         chords: &[(Held::Ctrl, Press::Char("z"))],
     },
     Binding {
         shortcut: Shortcut::Close,
-        group: GROUPS[2],
-        label: "Close window",
-        shown: "Ctrl+W",
+        group: Group::Window,
+        label: || fl!("key-close-window"),
+        shown: || "Ctrl+W".into(),
         chords: &[(Held::Ctrl, Press::Char("w"))],
     },
     Binding {
         shortcut: Shortcut::Quit,
-        group: GROUPS[2],
-        label: "Quit",
-        shown: "Ctrl+Q",
+        group: Group::Window,
+        label: || fl!("quit"),
+        shown: || "Ctrl+Q".into(),
         chords: &[(Held::Ctrl, Press::Char("q"))],
     },
     Binding {
         shortcut: Shortcut::Shortcuts,
-        group: GROUPS[2],
-        label: "Keyboard shortcuts",
-        shown: "Ctrl+?",
+        group: Group::Window,
+        label: || fl!("keyboard-shortcuts"),
+        shown: || "Ctrl+?".into(),
         chords: &[
             (Held::Ctrl, Press::Char("?")),
             (Held::CtrlShift, Press::Char("?")),
@@ -148,9 +165,9 @@ pub const KEYS: &[Binding] = &[
     },
     Binding {
         shortcut: Shortcut::Escape,
-        group: GROUPS[2],
-        label: "Close, clear the search or deselect",
-        shown: "Esc",
+        group: Group::Window,
+        label: || fl!("key-escape"),
+        shown: || fl!("shown-escape"),
         chords: &[],
     },
 ];

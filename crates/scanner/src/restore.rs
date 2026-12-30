@@ -8,6 +8,7 @@ use crate::fs_filter::MountTable;
 use crate::remove::{data_home, resolve, Target};
 use crate::tree::{NodeId, Tree, ROOT};
 use crate::walk::entry_of;
+use crate::why;
 use std::ffi::{CString, OsStr, OsString};
 use std::io;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -16,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 /// Moves `target` from the Trash to where it was. The error is for the user.
 pub fn restore(target: &Target, home: &Path) -> Result<(), String> {
-    let mounts = MountTable::from_proc().map_err(|_| "Could not read the list of mounted disks")?;
+    let mounts = MountTable::from_proc().map_err(|_| why::MOUNTS_UNREAD)?;
     restore_from(&trashes(target, home, &mounts), target)
 }
 
@@ -82,20 +83,20 @@ fn restore_from(trashes: &[PathBuf], target: &Target) -> Result<(), String> {
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned();
-    let gone = || format!("{shown}: its folder is gone; it is still in the Trash");
+    let gone = || format!("{shown}: {}", why::FOLDER_GONE);
     let (parent, name) = resolve(&target.path).map_err(|_| gone())?;
     let back = parent.join(&name);
     let Some((held, info)) = trashes
         .iter()
         .find_map(|t| find(t, &back, target, |_| true))
     else {
-        return Err(format!("{shown}: it was not found in the Trash"));
+        return Err(format!("{shown}: {}", why::NOT_IN_TRASH));
     };
     move_new(&held, &back).map_err(|e| match e.kind() {
         io::ErrorKind::AlreadyExists => {
-            format!("{shown}: something else is there now; it is still in the Trash")
+            format!("{shown}: {}", why::TAKEN)
         }
-        _ => format!("{shown}: it could not be put back; it is still in the Trash"),
+        _ => format!("{shown}: {}", why::NOT_PUT_BACK),
     })?;
     // An info file left behind describes nothing and is ignored by file managers.
     let _ = std::fs::remove_file(info);

@@ -24,7 +24,7 @@ pub struct Row {
     /// Another disk is mounted here; its files are not part of this scan.
     pub other_disk: bool,
     /// What to say of a file with several names.
-    pub links: Option<&'static str>,
+    pub links: Option<crate::lists::LinkNote>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -39,9 +39,6 @@ pub struct Details {
     pub unreadable: bool,
     pub other_disk: bool,
 }
-
-/// Said of [`app_data`].
-pub const APP_DATA: &str = "Holds settings and data of your apps";
 
 /// Whether `path` is where apps keep what they cannot make again. Caches and
 /// the Trash in there are not that.

@@ -5,6 +5,7 @@ use super::{App, Message};
 use crate::keys::Shortcut;
 use crate::leave::Unfinished;
 use crate::review::{Answer, Review, Stage};
+use crate::words;
 use cosmic::app::Task;
 use cosmic::widget::toaster::{self, Toast, Toasts};
 use scanner::{NodeId, Removal, Target, TrashContent};
@@ -91,7 +92,7 @@ impl App {
         // Emptying has no list to go back to.
         if review.emptying && review.stage == Stage::Choose {
             let why = review.items.iter().find_map(|i| i.refused);
-            self.note = why.map(|why| format!("Trash: {why}."));
+            self.note = why.map(|why| fl!("trash-refused", why = words::said(why)));
             self.review = None;
         }
     }
@@ -115,10 +116,7 @@ impl App {
             if review.removed.is_empty() {
                 return Task::batch([toast, self.show_admin_walk(walk, &root)]);
             }
-            self.note = Some(
-                "The administrator scan ended before you deleted. Scan again to see the result."
-                    .into(),
-            );
+            self.note = Some(fl!("admin-scan-late"));
         }
         toast
     }
@@ -142,7 +140,7 @@ impl App {
                 scan_id: self.scan_id,
                 items,
             });
-            toast = toast.action("Undo".into(), move |id| Message::Undo(number, id));
+            toast = toast.action(fl!("undo"), move |id| Message::Undo(number, id));
         }
         self.say_toast(toast, lines)
     }
@@ -209,9 +207,10 @@ impl App {
                 "{} items could not be put back",
                 failed.len()
             );
+            let first = words::said(first);
             self.note = Some(match failed.len() - 1 {
-                0 => (*first).clone(),
-                more => format!("{first} (and {more} more)"),
+                0 => first,
+                more => fl!("and-more", first = first, more = more.to_string()),
             });
         }
         let back = results.iter().filter(|r| r.2.is_ok());
@@ -219,7 +218,8 @@ impl App {
         let told = match count {
             0 => Task::none(),
             _ => {
-                let text = format!("{} put back", crate::view::items(count));
+                let shown = crate::view::thousands(count);
+                let text = fl!("put-back", count = count, shown = shown);
                 let toast = Toast::new(text).duration(toaster::Duration::Short);
                 self.say_toast(toast, 1)
             }

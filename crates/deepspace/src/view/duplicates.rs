@@ -1,5 +1,6 @@
 use super::*;
 use crate::dupes::{self, Phase};
+use crate::words;
 
 // ---- duplicates page
 
@@ -9,7 +10,7 @@ static MIN_SIZE_NAMES: std::sync::LazyLock<Vec<&'static str>> =
 pub(crate) fn duplicates(app: &App, size: cosmic::iced::Size) -> Element<'_, Message> {
     let sp = theme::spacing();
     let body: Element<'_, Message> = if app.scanning() {
-        container(text::body("Available when the scan is done"))
+        container(text::body(fl!("after-scan")))
             .center(Length::Fill)
             .into()
     } else {
@@ -17,10 +18,8 @@ pub(crate) fn duplicates(app: &App, size: cosmic::iced::Size) -> Element<'_, Mes
             .spacing(sp.space_s)
             .push(
                 column::with_capacity(2)
-                    .push(text::title4("Duplicate files"))
-                    .push(text::caption(
-                        "In each group the oldest copy is kept and the others are selected, except in code projects",
-                    )),
+                    .push(text::title4(fl!("duplicates-title")))
+                    .push(text::caption(fl!("duplicates-about"))),
             )
             .push(controls(app));
         if app.dupes.is_done() {
@@ -49,11 +48,11 @@ fn controls(app: &App) -> Element<'_, Message> {
                 .spacing(sp.space_s)
                 .align_y(Alignment::Center)
                 .push(text::body(if matches!(d.phase, Phase::Listing) {
-                    "Listing files…"
+                    fl!("listing-files")
                 } else {
-                    "Checking the copies…"
+                    fl!("checking-copies")
                 }))
-                .push(button::standard("Stop").on_press_maybe(
+                .push(button::standard(fl!("stop")).on_press_maybe(
                     matches!(d.phase, Phase::Listing).then_some(Message::DupesStop),
                 ))
                 .into()
@@ -64,12 +63,12 @@ fn controls(app: &App) -> Element<'_, Message> {
                 .spacing(sp.space_s)
                 .align_y(Alignment::Center)
                 .push(widget::progress_bar::determinate_linear(d.shown).width(Length::Fill))
-                .push(text::body(format!(
-                    "{} of {}",
-                    format_size(p.read),
-                    format_size(p.total)
+                .push(text::body(fl!(
+                    "read-of-total",
+                    read = format_size(p.read),
+                    total = format_size(p.total)
                 )))
-                .push(button::standard("Stop").on_press(Message::DupesStop))
+                .push(button::standard(fl!("stop")).on_press(Message::DupesStop))
                 .into()
         }
         _ => {
@@ -77,14 +76,14 @@ fn controls(app: &App) -> Element<'_, Message> {
             let mut r = row::with_capacity(5)
                 .spacing(sp.space_xs)
                 .align_y(Alignment::Center)
-                .push(text::body("Files of at least"))
+                .push(text::body(fl!("files-of-at-least")))
                 .push(widget::dropdown(MIN_SIZE_NAMES.as_slice(), size, |i| {
                     Message::DupesMin(dupes::MIN_SIZES[i].0)
                 }));
             let label = if matches!(d.phase, Phase::Done) {
-                "Search again"
+                fl!("search-again")
             } else {
-                "Find duplicates"
+                fl!("find-duplicates")
             };
             // The bar under marked items has the accent then.
             let find = if app.marks.is_empty() {
@@ -94,7 +93,7 @@ fn controls(app: &App) -> Element<'_, Message> {
             };
             r = r.push(find.on_press(Message::DupesFind));
             if matches!(d.phase, Phase::Stopped) {
-                r = r.push(text::caption("Stopped"));
+                r = r.push(text::caption(fl!("search-stopped")));
             }
             r.wrap().into()
         }
@@ -105,30 +104,34 @@ fn results(app: &App) -> Element<'_, Message> {
     let sp = theme::spacing();
     let d = &app.dupes;
     if d.live.is_empty() {
-        return nothing("edit-copy-symbolic", "No duplicates");
+        return nothing("edit-copy-symbolic", fl!("no-duplicates"));
     }
-    let mut summary = format!(
-        "{} in {} · {} could be freed",
-        items(d.live_copies),
-        groups(d.live.len() as u64),
-        format_size(d.wasted),
+    let groups = d.live.len() as u64;
+    let mut summary = fl!(
+        "duplicates-summary",
+        items_count = d.live_copies,
+        items_shown = thousands(d.live_copies),
+        groups_count = groups,
+        groups_shown = thousands(groups),
+        size = format_size(d.wasted)
     );
     if d.skipped > 0 {
-        summary.push_str(&format!(" · {} skipped (changed or unreadable)", d.skipped));
+        let skipped = d.skipped.to_string();
+        summary = fl!("duplicates-skipped", summary = summary, skipped = skipped);
     }
     let mut list = column::with_capacity(d.live.len().min(dupes::SHOWN_GROUPS) * 2 + 1);
     for l in d.live.iter().take(dupes::SHOWN_GROUPS) {
         let g = &d.groups[l.group];
         let mut head = row::with_capacity(2)
             .spacing(sp.space_s)
-            .push(text::heading(format!(
-                "{} × {} · {} wasted",
-                format_size(g.size),
-                l.copies.len(),
-                format_size(l.free)
+            .push(text::heading(fl!(
+                "group-heading",
+                size = format_size(g.size),
+                copies = l.copies.len().to_string(),
+                wasted = format_size(l.free)
             )));
         if g.tie {
-            head = head.push(text::caption("Same date: choose the copy to keep"));
+            head = head.push(text::caption(fl!("same-date")));
         }
         list = list.push(container(head.align_y(Alignment::Center)).padding([
             sp.space_s,
@@ -149,10 +152,10 @@ fn results(app: &App) -> Element<'_, Message> {
     }
     if d.live.len() > dupes::SHOWN_GROUPS {
         list = list.push(
-            container(text::caption(format!(
-                "{} more, smaller groups are not listed. None of their copies are selected.",
-                groups((d.live.len() - dupes::SHOWN_GROUPS) as u64)
-            )))
+            container(text::caption({
+                let n = (d.live.len() - dupes::SHOWN_GROUPS) as u64;
+                fl!("groups-not-listed", count = n, shown = thousands(n))
+            }))
             .padding(sp.space_s),
         );
     }
@@ -179,7 +182,7 @@ fn copy_row<'a>(
     let boxed = check_place(mark, (!blocked).then(|| marking(id, !marked)));
     let when = date(r.mtime).unwrap_or_default();
     let when = if oldest {
-        format!("{when} · oldest")
+        fl!("oldest", date = when)
     } else {
         when
     };
@@ -192,9 +195,9 @@ fn copy_row<'a>(
                 .push(one_line(text::body(r.name.as_str())))
                 .push(one_line(text::caption(
                     [
-                        project.then_some("in a code project"),
-                        r.links,
-                        Some(r.folder.as_str()),
+                        project.then(|| fl!("in-code-project")),
+                        r.links.map(words::link_note),
+                        Some(r.folder.clone()),
                     ]
                     .into_iter()
                     .flatten()
@@ -212,17 +215,8 @@ fn copy_row<'a>(
         .on_press(Message::Select(r.id));
     let row = with_menu(app, r.id, false, mouse_area(cell));
     if blocked {
-        tip(row, "The last copy stays. Deselect another copy first.")
+        tip(row, fl!("last-copy-stays"))
     } else {
         row
-    }
-}
-
-/// "1 group", "3 groups".
-fn groups(n: u64) -> String {
-    if n == 1 {
-        "1 group".into()
-    } else {
-        format!("{} groups", thousands(n))
     }
 }
