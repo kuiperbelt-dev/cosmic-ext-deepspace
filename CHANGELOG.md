@@ -1,6 +1,6 @@
 # Deepspace changelog
 
-## 0.1.6 (not released yet)
+## 0.1.6 (2026-12-30)
 
 - Buttons and spacing follow the density set in COSMIC.
 - Problems are written to the system log.
