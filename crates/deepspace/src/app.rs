@@ -320,6 +320,8 @@ pub struct App {
     /// A line for the user about the last action that failed.
     pub note: Option<String>,
     zoom: Option<(Zoom, Instant)>,
+    /// A new scan has not drawn its first rings yet.
+    bloom_due: bool,
     pub chart_kind: ChartKind,
     last_refresh: Instant,
     timing: Option<Timing>,
@@ -493,6 +495,7 @@ impl App {
             self.hovered = None;
             self.zoom = None;
             self.note = None;
+            self.bloom_due = true;
             self.refresh();
         }
         self.load_disks()
@@ -523,6 +526,13 @@ impl App {
             let tree = walk.tree();
             self.browse.refresh(&tree);
             self.marks.retain_live(&tree);
+        }
+        if self.bloom_due && !self.browse.segments.is_empty() {
+            self.bloom_due = false;
+            // The blocks of a treemap stay still.
+            if self.chart_kind == ChartKind::Sunburst {
+                self.zoom = Some((Zoom::bloom(), Instant::now()));
+            }
         }
         self.last_refresh = Instant::now();
         self.cache.clear();
@@ -1096,6 +1106,8 @@ impl App {
                     }
                     self.refresh();
                     if !self.scanning() {
+                        // A scan that found nothing to draw: nothing later counts as new.
+                        self.bloom_due = false;
                         self.keep_marks();
                         return Task::batch([
                             self.load_disks(),
@@ -1843,6 +1855,7 @@ impl Application for App {
             cache: Cache::new(),
             note: None,
             zoom: None,
+            bloom_due: false,
             chart_kind: saved.chart,
             last_refresh: Instant::now(),
             timing: std::env::var_os("DEEPSPACE_TIMING").map(|_| Timing {

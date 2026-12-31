@@ -236,6 +236,14 @@ impl Zoom {
         }
     }
 
+    /// Start of a new map: every ring still inside the middle, to grow outward.
+    pub fn bloom() -> Zoom {
+        Zoom {
+            rings: -(RINGS as f32),
+            ..Zoom::NONE
+        }
+    }
+
     /// The state at `p` from 0 (this) to 1 (resting).
     pub fn at(self, p: f32) -> Zoom {
         let q = 1.0 - p;

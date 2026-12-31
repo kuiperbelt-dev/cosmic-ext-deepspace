@@ -1,5 +1,9 @@
 # Deepspace changelog
 
+## Unreleased
+
+- The rings of a new scan grow outward from the middle.
+
 ## 0.1.6 (2026-12-30)
 
 - Buttons and spacing follow the density set in COSMIC.
