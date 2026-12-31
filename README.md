@@ -2,13 +2,13 @@
 
 # Deepspace
 
-Out of disk space? Find out what's eating it and get it back, with the same kind of charts you already know from the Mac or Windows.
+A disk usage and cleanup tool. Charts show what fills your disks, and it finds caches, old downloads, duplicates and what grew since last time.
 
 [Manual](docs/MANUAL.md) · [kuiperbelt.dev/deepspace](https://kuiperbelt.dev/deepspace/) · [What's new](CHANGELOG.md)
 
 ![A folder as a ring chart beside its largest items](docs/images/overview.png)
 
-It also suggests what you can probably do without: caches, build folders, old downloads and what removed Flatpak apps left behind. It finds duplicate files, and shows what grew since the last time you looked. Nothing goes away until you've picked it and seen the list.
+It suggests what you can probably do without: caches, build folders, old downloads and what removed Flatpak apps left behind. Nothing goes away until you've picked it and seen the list.
 
 ## Install
 
