@@ -1,3 +1,11 @@
+cosmic-ext-deepspace (0.1.7) unstable; urgency=medium
+
+  * The rings of a new scan grow outward from the middle.
+  * The chart is drawn by the graphics card, so it stays smooth on large
+    screens.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Thu, 31 Dec 2026 19:42:51 -0500
+
 cosmic-ext-deepspace (0.1.6) unstable; urgency=medium
 
   * Buttons and spacing follow the density set in COSMIC.

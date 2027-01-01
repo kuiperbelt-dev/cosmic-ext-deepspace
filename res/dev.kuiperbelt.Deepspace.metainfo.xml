@@ -7,7 +7,7 @@
   <project_license>GPL-3.0-or-later</project_license>
 
   <name>Deepspace</name>
-  <summary>See what’s filling your disk and clean it up</summary>
+  <summary>Disk usage and cleanup</summary>
 
   <developer id="io.github.prestonbrown">
     <name>Preston Brown</name>
@@ -83,6 +83,14 @@
   </provides>
 
   <releases>
+    <release version="0.1.7" date="2026-12-31">
+      <description>
+        <ul>
+          <li>The rings of a new scan grow outward from the middle</li>
+          <li>The chart is drawn by the graphics card, so it stays smooth on large screens</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.6" date="2026-12-30">
       <description>
         <ul>
