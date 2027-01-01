@@ -4,6 +4,7 @@
 
 use crate::color::{self, Rgb};
 use scanner::{NodeId, NodeKind, SizeMode, Tree};
+use std::time::{Duration, Instant};
 
 /// Rings drawn around the center.
 pub const RINGS: usize = 6;
@@ -206,6 +207,8 @@ pub struct Zoom {
     offset: f32,
     scale: f32,
     rings: f32,
+    /// The share of the way each radius has come out from the middle disk.
+    grow: f32,
 }
 
 impl Zoom {
@@ -213,6 +216,7 @@ impl Zoom {
         offset: 0.0,
         scale: 1.0,
         rings: 0.0,
+        grow: 1.0,
     };
 
     /// Start of opening a folder: the new layout squeezed into the place its
@@ -222,6 +226,7 @@ impl Zoom {
             offset: old.start,
             scale: old.end - old.start,
             rings: old.ring as f32,
+            ..Zoom::NONE
         }
     }
 
@@ -233,13 +238,14 @@ impl Zoom {
             offset: -new.start / span,
             scale: 1.0 / span,
             rings: -(new.ring as f32),
+            ..Zoom::NONE
         }
     }
 
     /// Start of a new map: every ring still inside the middle, to grow outward.
     pub fn bloom() -> Zoom {
         Zoom {
-            rings: -(RINGS as f32),
+            grow: 0.0,
             ..Zoom::NONE
         }
     }
@@ -251,6 +257,7 @@ impl Zoom {
             offset: self.offset * q,
             scale: 1.0 + (self.scale - 1.0) * q,
             rings: self.rings * q,
+            grow: 1.0 + (self.grow - 1.0) * q,
         }
     }
 
@@ -259,9 +266,62 @@ impl Zoom {
     pub fn place(self, s: &Segment) -> Option<(f32, f32, f32, f32)> {
         let start = (self.offset + s.start * self.scale).clamp(0.0, 1.0);
         let end = (self.offset + s.end * self.scale).clamp(0.0, 1.0);
-        let inner = edge(s.ring as f32 + self.rings);
-        let outer = edge(s.ring as f32 + 1.0 + self.rings);
+        let radius = |ring: f32| {
+            let r = edge(ring + self.rings);
+            if self.grow < 1.0 {
+                EDGES[1] + (r - EDGES[1]) * self.grow
+            } else {
+                r
+            }
+        };
+        let (inner, outer) = (radius(s.ring as f32), radius(s.ring as f32 + 1.0));
         (end - start > 1e-4 && outer - inner > 1e-3).then_some((start, end, inner, outer))
+    }
+}
+
+/// How long a new map takes to grow out of the middle.
+const GROW_TIME: Duration = Duration::from_millis(560);
+/// How long opening a folder and going back up take.
+const ZOOM_TIME: Duration = Duration::from_millis(260);
+
+/// A zoom on its way to rest.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Motion {
+    pub from: Zoom,
+    /// When it was asked for, which also tells one motion from the next. `None` holds the chart at `from`.
+    pub asked: Option<Instant>,
+}
+
+impl Motion {
+    /// A new map that is not drawn yet.
+    pub fn held() -> Motion {
+        Motion {
+            from: Zoom::bloom(),
+            asked: None,
+        }
+    }
+
+    pub fn takes(self) -> Duration {
+        if self.from.grow < 1.0 {
+            GROW_TIME
+        } else {
+            ZOOM_TIME
+        }
+    }
+
+    /// The chart after `run` of the motion.
+    pub fn after(self, run: Duration) -> Zoom {
+        let t = (run.as_secs_f32() / self.takes().as_secs_f32()).min(1.0);
+        if t >= 1.0 {
+            return Zoom::NONE;
+        }
+        // Fast at first and slow at the end. Growth covers most of the radius, so it takes the gentler curve: no ring
+        // edge moves more than 4 % of the radius between two frames at 60 Hz.
+        self.from.at(if self.from.grow < 1.0 {
+            (t * std::f32::consts::FRAC_PI_2).sin()
+        } else {
+            1.0 - (1.0 - t).powi(3)
+        })
     }
 }
 

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The rings of a new scan grow outward from the middle.
+- The chart is drawn by the graphics card, so it stays smooth on large screens.
 
 ## 0.1.6 (2026-12-30)
 

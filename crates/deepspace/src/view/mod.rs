@@ -3,7 +3,6 @@
 use crate::app::{App, Message, Page};
 use crate::browse::{Details, Mode, Row};
 use crate::chart;
-use crate::chart::Zoom;
 use crate::color::{self, Rgb};
 use crate::lists::{self, FileRow};
 use crate::prefs::ChartKind;

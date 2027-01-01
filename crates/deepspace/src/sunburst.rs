@@ -3,15 +3,16 @@
 use crate::app::Message;
 use crate::arctext;
 use crate::browse::Browse;
-use crate::chart::{self, Bend, Hit, Placement, Segment, Zoom};
+use crate::chart::{self, Bend, Hit, Motion, Placement, Segment, Zoom};
 use crate::color::{self, Rgb};
 use cosmic::iced::alignment::Vertical;
 use cosmic::iced::core::text::{Alignment, Shaping};
 use cosmic::iced::widget::canvas::{self, Cache, Frame, Geometry, LineJoin, Path, Stroke, Text};
-use cosmic::iced::{mouse, Color, Point, Rectangle, Vector};
+use cosmic::iced::{mouse, window, Color, Point, Rectangle, Vector};
 use cosmic::{Renderer, Theme};
 use scanner::{NodeId, NodeKind};
 use std::cell::{Cell, RefCell};
+use std::time::{Duration, Instant};
 
 const MARGIN: f32 = 10.0;
 pub(crate) const LABEL_PX: f32 = 12.5;
@@ -22,7 +23,7 @@ pub(crate) const OUTLINE_PX: f32 = 3.0;
 pub struct Sunburst<'a> {
     pub browse: &'a Browse,
     pub cache: &'a Cache,
-    pub zoom: Zoom,
+    pub motion: Option<Motion>,
     /// Item under the pointer, here or in the list.
     pub hovered: Option<NodeId>,
     pub marked: &'a [NodeId],
@@ -31,6 +32,34 @@ pub struct Sunburst<'a> {
 #[derive(Default)]
 pub struct State {
     hovered: Cell<Option<NodeId>>,
+    clock: Clock,
+}
+
+/// How far the motion on screen has run, by the times of the window's frames.
+#[derive(Default)]
+struct Clock {
+    asked: Option<Instant>,
+    /// The second frame of the motion. The first draws everything anew and can be late, so no time counts before it.
+    began: Option<Instant>,
+    run: Duration,
+}
+
+impl Clock {
+    /// A frame is due at `now`. True: the motion wants another one.
+    fn tick(&mut self, motion: Option<Motion>, now: Instant) -> bool {
+        let Some((motion, asked)) = motion.and_then(|m| Some((m, m.asked?))) else {
+            return false;
+        };
+        if self.asked != Some(asked) {
+            *self = Clock {
+                asked: Some(asked),
+                ..Clock::default()
+            };
+            return true;
+        }
+        self.run = now.saturating_duration_since(*self.began.get_or_insert(now));
+        self.run < motion.takes()
+    }
 }
 
 struct Disk {
@@ -76,8 +105,18 @@ impl Disk {
 }
 
 impl Sunburst<'_> {
-    fn hit(&self, bounds: Rectangle, cursor: mouse::Cursor) -> Option<Hit> {
-        if self.zoom != Zoom::NONE {
+    /// How the chart is seen in the frame being drawn.
+    fn zoom(&self, state: &State) -> Zoom {
+        match self.motion {
+            None => Zoom::NONE,
+            Some(m) if m.asked.is_none() => m.from,
+            Some(m) if m.asked == state.clock.asked => m.after(state.clock.run),
+            Some(m) => m.from,
+        }
+    }
+
+    fn hit(&self, state: &State, bounds: Rectangle, cursor: mouse::Cursor) -> Option<Hit> {
+        if self.zoom(state) != Zoom::NONE {
             return None;
         }
         let p = cursor.position_in(bounds)?;
@@ -89,21 +128,21 @@ impl Sunburst<'_> {
         )
     }
 
-    fn id_at(&self, bounds: Rectangle, cursor: mouse::Cursor) -> Option<NodeId> {
-        match self.hit(bounds, cursor)? {
+    fn id_at(&self, state: &State, bounds: Rectangle, cursor: mouse::Cursor) -> Option<NodeId> {
+        match self.hit(state, bounds, cursor)? {
             Hit::Segment(i) => self.browse.segments[i].id,
             Hit::Center => None,
         }
     }
 
-    fn draw_all(&self, frame: &mut Frame, disk: &Disk, theme: &Theme) {
+    fn draw_all(&self, frame: &mut Frame, disk: &Disk, theme: &Theme, zoom: Zoom) {
         let t = theme.cosmic();
         let gap = Stroke::default()
             .with_color(t.bg_color().into())
             .with_width(DIVIDER_PX)
             .with_line_join(LineJoin::Round);
         for s in &self.browse.segments {
-            if let Some(place) = self.zoom.place(s) {
+            if let Some(place) = zoom.place(s) {
                 let path = disk.segment(place);
                 frame.fill(&path, Color::from(s.color));
                 frame.stroke(&path, gap);
@@ -131,7 +170,7 @@ impl Sunburst<'_> {
             let px = whole_size(&size, width, 18.0);
             frame.fill_text(line(size, 10.0, px, cosmic::font::default(), on));
         }
-        if self.zoom == Zoom::NONE {
+        if zoom == Zoom::NONE {
             for s in &self.browse.segments {
                 self.draw_label(frame, disk, s);
             }
@@ -381,13 +420,17 @@ impl canvas::Program<Message, Theme, Renderer> for Sunburst<'_> {
         cursor: mouse::Cursor,
     ) -> Option<canvas::Action<Message>> {
         match event {
+            canvas::Event::Window(window::Event::RedrawRequested(now)) => state
+                .clock
+                .tick(self.motion, *now)
+                .then(canvas::Action::request_redraw),
             canvas::Event::Mouse(mouse::Event::CursorMoved { .. } | mouse::Event::CursorLeft) => {
-                let id = self.id_at(bounds, cursor);
+                let id = self.id_at(state, bounds, cursor);
                 (state.hovered.replace(id) != id)
                     .then(|| canvas::Action::publish(Message::Hover(id)))
             }
             canvas::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                let msg = match self.hit(bounds, cursor)? {
+                let msg = match self.hit(state, bounds, cursor)? {
                     Hit::Center => Message::Up,
                     Hit::Segment(i) => {
                         let s = &self.browse.segments[i];
@@ -409,17 +452,18 @@ impl canvas::Program<Message, Theme, Renderer> for Sunburst<'_> {
 
     fn draw(
         &self,
-        _state: &State,
+        state: &State,
         renderer: &Renderer,
         theme: &Theme,
         bounds: Rectangle,
         _cursor: mouse::Cursor,
     ) -> Vec<Geometry> {
         let disk = Disk::new(bounds);
-        if self.zoom != Zoom::NONE {
+        let zoom = self.zoom(state);
+        if zoom != Zoom::NONE {
             let started = std::time::Instant::now();
             let mut frame = Frame::new(renderer, bounds.size());
-            self.draw_all(&mut frame, &disk, theme);
+            self.draw_all(&mut frame, &disk, theme, zoom);
             if std::env::var_os("DEEPSPACE_TIMING").is_some() {
                 let n = self.browse.segments.len();
                 cosmic_ext_log::debug!(
@@ -431,7 +475,7 @@ impl canvas::Program<Message, Theme, Renderer> for Sunburst<'_> {
             return vec![frame.into_geometry()];
         }
         let base = self.cache.draw(renderer, bounds.size(), |frame| {
-            self.draw_all(frame, &disk, theme);
+            self.draw_all(frame, &disk, theme, Zoom::NONE);
         });
         let mut top = Frame::new(renderer, bounds.size());
         let c = theme.cosmic();
@@ -464,11 +508,11 @@ impl canvas::Program<Message, Theme, Renderer> for Sunburst<'_> {
 
     fn mouse_interaction(
         &self,
-        _state: &State,
+        state: &State,
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> mouse::Interaction {
-        let opens = match self.hit(bounds, cursor) {
+        let opens = match self.hit(state, bounds, cursor) {
             Some(Hit::Center) => self.browse.crumbs.len() > 1,
             Some(Hit::Segment(_)) => true,
             None => false,

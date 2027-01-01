@@ -1074,6 +1074,10 @@ version = "0.1.0"
 dependencies = [
  "cosmic-ext-new-id",
  "libcosmic",
+ "ron",
+ "serde",
+ "zbus 6.7.0",
+ "zruntime",
 ]
 
 [[package]]

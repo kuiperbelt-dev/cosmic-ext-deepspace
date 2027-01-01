@@ -1,7 +1,7 @@
 //! The window: what it holds and how each message changes it.
 
 use crate::browse::{Browse, Marks, Mode};
-use crate::chart::Zoom;
+use crate::chart::{Motion, Zoom};
 use crate::dupes::{self, Phase};
 use crate::keys::{self, Shortcut};
 use crate::leave::Unfinished;
@@ -20,6 +20,7 @@ use cosmic::widget::toaster::{self, ToastId, Toasts};
 use cosmic::{Application, Element};
 use cosmic_ext_parts::drawer;
 use cosmic_ext_parts::menus::Menus;
+use cosmic_ext_parts::motion;
 use scanner::{CleanupDirs, Disk, NodeId, NodeKind, Walk, WalkOptions, WalkProgress, ROOT};
 use scanner::{Removal, Target};
 use std::collections::HashMap;
@@ -36,8 +37,8 @@ use after::Undo;
 
 /// How often a running scan is shown again.
 const SCAN_REFRESH: Duration = Duration::from_millis(150);
-const FRAME: Duration = Duration::from_millis(16);
-const ZOOM_TIME: Duration = Duration::from_millis(260);
+/// A new map is drawn once its scan has run this long, or is done: before that its proportions jump about.
+const CALM: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Debug)]
 pub enum Message {
@@ -319,7 +320,7 @@ pub struct App {
     pub cache: Cache,
     /// A line for the user about the last action that failed.
     pub note: Option<String>,
-    zoom: Option<(Zoom, Instant)>,
+    zoom: Option<Motion>,
     /// A new scan has not drawn its first rings yet.
     bloom_due: bool,
     pub chart_kind: ChartKind,
@@ -367,19 +368,22 @@ impl App {
         })
     }
 
-    /// Where the chart is in its zoom, [`Zoom::NONE`] at rest.
-    pub fn zoom_now(&self) -> Zoom {
-        match self.zoom {
-            Some((z, start)) => {
-                let t = (start.elapsed().as_secs_f32() / ZOOM_TIME.as_secs_f32()).min(1.0);
-                if t < 1.0 {
-                    z.at(1.0 - (1.0 - t).powi(3))
-                } else {
-                    Zoom::NONE
-                }
-            }
-            None => Zoom::NONE,
+    /// The motion the chart is in, if any. The chart runs it by the window's frames; the slack here is for the frames
+    /// it does not count.
+    pub fn motion(&self) -> Option<Motion> {
+        if self.bloom_due && self.scanning() && self.chart_kind == ChartKind::Sunburst {
+            return (!motion::still()).then(Motion::held);
         }
+        const SLACK: Duration = Duration::from_millis(100);
+        self.zoom
+            .filter(|m| m.asked.is_some_and(|at| at.elapsed() < m.takes() + SLACK))
+    }
+
+    fn start_motion(&mut self, from: Zoom) {
+        self.zoom = (!motion::still()).then(|| Motion {
+            from,
+            asked: Some(Instant::now()),
+        });
     }
 
     /// The folder the Up button scans: the one above a finished scan's top
@@ -527,11 +531,12 @@ impl App {
             self.browse.refresh(&tree);
             self.marks.retain_live(&tree);
         }
-        if self.bloom_due && !self.browse.segments.is_empty() {
+        let calm = !self.scanning() || self.progress.is_some_and(|p| p.elapsed >= CALM);
+        if self.bloom_due && calm && !self.browse.segments.is_empty() {
             self.bloom_due = false;
             // The blocks of a treemap stay still.
             if self.chart_kind == ChartKind::Sunburst {
-                self.zoom = Some((Zoom::bloom(), Instant::now()));
+                self.start_motion(Zoom::bloom());
             }
         }
         self.last_refresh = Instant::now();
@@ -747,7 +752,11 @@ impl App {
     fn open(&mut self, id: NodeId) {
         let Some(walk) = &self.walk else { return };
         let zoom = self.browse.open(&walk.tree(), id);
-        self.zoom = zoom.map(|z| (z, Instant::now()));
+        self.bloom_due = false;
+        match zoom {
+            Some(from) => self.start_motion(from),
+            None => self.zoom = None,
+        }
         self.hovered = None;
         self.cache.clear();
     }
@@ -1087,10 +1096,6 @@ impl App {
                 }
             }
             Message::Tick => {
-                if self.zoom.is_some() && self.zoom_now() == Zoom::NONE {
-                    self.zoom = None;
-                    self.cache.clear();
-                }
                 if self.admin_scan {
                     let seen = self.admin_progress.seen.load(Ordering::Relaxed);
                     self.admin_bar.update(
@@ -1099,7 +1104,9 @@ impl App {
                         self.admin_progress.elapsed(),
                     );
                 }
-                if self.scanning() && self.last_refresh.elapsed() >= SCAN_REFRESH {
+                // The chart in motion keeps its layout; the scan goes on behind it. A held chart has none to keep.
+                let moving = self.motion().is_some_and(|m| m.asked.is_some());
+                if self.scanning() && !moving && self.last_refresh.elapsed() >= SCAN_REFRESH {
                     self.progress = self.walk.as_ref().map(|w| w.progress());
                     if let Some(p) = self.progress {
                         self.bar.update(p.entries, p.expected, p.elapsed);
@@ -1791,6 +1798,7 @@ impl Application for App {
         // The page list is the app's own. libcosmic keeps a margin for its navigation bar, even an empty one.
         core.nav_bar_set_toggled(false);
         let (menus, menu_actions) = Menus::new("deepspace-menu");
+        motion::follow_preference();
         let mut app = App {
             core,
             about: view::about_info(),
@@ -1930,9 +1938,7 @@ impl Application for App {
 
     fn subscription(&self) -> Subscription<Message> {
         let mut subs = vec![event::listen_with(shortcut_for)];
-        if self.zoom.is_some() {
-            subs.push(time::every(FRAME).map(|_| Message::Tick));
-        } else if self.scanning() || self.admin_scan || self.removing() {
+        if self.scanning() || self.admin_scan || self.removing() {
             subs.push(time::every(SCAN_REFRESH).map(|_| Message::Tick));
         }
         if self.dupes.running().is_some() {

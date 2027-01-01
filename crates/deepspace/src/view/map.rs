@@ -229,7 +229,7 @@ pub(crate) fn crumbs(app: &App, room: f32) -> Element<'_, Message> {
 }
 
 pub(crate) fn chart(app: &App) -> Element<'_, Message> {
-    let empty = app.browse.segments.is_empty() && app.zoom_now() == Zoom::NONE;
+    let empty = app.browse.segments.is_empty() && app.motion().is_none();
     if empty && !app.scanning() {
         return match app.browse.folder.as_ref().is_some_and(|f| f.unreadable) {
             true => nothing("changes-prevent-symbolic", fl!("cant-open-folder")),
@@ -240,7 +240,7 @@ pub(crate) fn chart(app: &App) -> Element<'_, Message> {
         ChartKind::Sunburst => canvas(Sunburst {
             browse: &app.browse,
             cache: &app.cache,
-            zoom: app.zoom_now(),
+            motion: app.motion(),
             hovered: app.hovered,
             marked: app.marks.ids(),
         })
